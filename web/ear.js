@@ -3,7 +3,7 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k)
 const DT = 1 / 30, SPAN = 240
 
 export class Ear {
-  constructor() { Object.assign(this, { t: 0, n: 0, usual: null, near: 0, bright: -20, still: 0, was: 0, sings: false, even: null, ripple: 1.2, open: 0, tuned: 0, drawn: 0, tail: 0, strokes: 0, stroke: -9, force: 0, hits: [], period: 0 }) }
+  constructor() { Object.assign(this, { t: 0, n: 0, usual: null, near: 0, bright: -20, still: 0, was: 0, sings: false, even: null, ripple: 1.2, open: 0, tuned: 0, drawn: 0, tail: 0, strokes: 0, stroke: -9, force: 0, hits: [], period: 0, beatAt: 0, full: 0.4 }) }
   /** `m` is loudness, that of the voice's range, the note, how suddenly the low and the middle grew, then sixteen bands from low to high; all but the last two of the five in decibels or half tones. */
   hear(m) {
     const [loud, voice, pitch, kick, pluck] = m, k = Math.max(1 / 750, 1 / ++this.n); this.t += DT
@@ -20,6 +20,7 @@ export class Ear {
     // A long note stays on one pitch, an octave aside, and no syllable cuts it; a few stray measures do not end it.
     const off = ((pitch - this.tuned) % 12 + 18) % 12 - 6
     if (this.sings && Math.abs(off) < 1.4 && v > this.even - Math.max(2.5, this.ripple * 1.6)) { this.drawn += DT; this.tail = 0; this.tuned += off * 0.08 } else if (!this.sings || ++this.tail > 4) { this.drawn = 0; this.tail = 0; this.tuned = pitch }
+    this.full = lerp(this.full, clamp((this.near - u.voice + 5) / 8), 0.03) // how full the song is just now, against its usual
     this.hits.push(Math.max(0, kick - u.kick) * 1.5 + Math.max(0, pluck - u.pluck)); if (this.hits.length > SPAN) this.hits.shift()
     if (this.hits.length === SPAN && this.n % 15 === 0) this.pace()
   }
@@ -27,6 +28,12 @@ export class Ear {
   pace() {
     const h = this.hits, m = mean(h); let best = 0, at = 0
     for (let lag = 11; lag < 31; lag++) { let s = 0; for (let i = lag; i < SPAN; i++) s += (h[i] - m) * (h[i - lag] - m); s /= SPAN - lag; if (s > best) { best = s; at = lag } }
-    if (at) this.period = this.period ? lerp(this.period, at * DT, 0.3) : at * DT
+    if (!at) return
+    // Two neighbours tell where between the steps the top lies.
+    const of = lag => { let s = 0; for (let i = lag; i < SPAN; i++) s += (h[i] - m) * (h[i - lag] - m); return s / (SPAN - lag) }, a = of(at - 1), c = of(at + 1), lag = at + clamp((a - c) / (2 * (a - 2 * best + c) || 1), -0.5, 0.5)
+    this.period = this.period && Math.abs(lag * DT / this.period - 1) < 0.12 ? lerp(this.period, lag * DT, 0.3) : lag * DT
+    // The beat falls where the hits of the last seconds lie one lag apart.
+    let top = -1, back = 0; for (let o = 0; o < lag; o++) { let s = 0; for (let k = 0; k < 8; k++) s += h[Math.round(SPAN - 1 - o - k * lag)] ?? 0; if (s > top) { top = s; back = o } }
+    this.beatAt = this.t - back * DT
   }
 }

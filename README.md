@@ -4,7 +4,7 @@
 
 ![A pixel cat with a guitar, asleep on a stool, wakes and sings](cat.png)
 
-A lonely pixel cat in a checkered scarf, sitting on a tall stool in the corner of your desktop. He wakes for two things only: a guitar and a singing voice. Then the stage light comes up, he strums with the guitar and sings with the singer. For anything else he sleeps on.
+A lonely pixel cat in a checkered scarf, sitting on a tall stool in the corner of your desktop. He wakes for two things only: a guitar and a singing voice. Then the old stage lamp flickers on, he strums on the beat and sings with the singer. The fuller the song, the more he gives himself to it, eyes closed. And now and then, for no reason at all, he is simply bored. For anything else he sleeps on.
 
 He is no alarm clock, though. It takes him a few seconds, never the same number, to open his eyes. Leave him with nothing to play for ten minutes and he falls fast asleep: the music may go on for a minute or two before he notices.
 
