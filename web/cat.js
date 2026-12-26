@@ -1,10 +1,12 @@
-import { Pixels, W, mix } from './pixels.js'
+import { Pixels, W, H, mix } from './pixels.js'
 import { Ear } from './ear.js'
 
 const ear = new Ear(), p = new Pixels()
 const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d')
-const frame = ctx.createImageData(160, 100), rgba = new Uint32Array(frame.data.buffer)
+const frame = ctx.createImageData(W, H), rgba = new Uint32Array(frame.data.buffer)
 const { sin, cos, round, min, max, PI } = Math
+// Everything below is laid out on a sheet of 160 by 100, of which the columns from 28 to 140 are shown, each unit two pixels wide: curves and thin lines gain by it.
+const S = 2, X0 = 28, sheet = fn => p.grow(X0*S,0,S,fn), dot = (x,y,c) => p.rect(x,y,1,1,c), half = v => round(v*S)/S
 const pose = { fret: 0 }
 let time = 0, quiet = 0, stale = 3, stroke = 1, volume = 0, strength = 0, beat = 0
 let sungFor = 9, playedFor = 9, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, lastMask = '', lastWidth = 0
@@ -99,11 +101,11 @@ function step(dt = drowsy >= DOZE ? .2 : resting() ? .1 : 1 / 30) {
     idle, voiced: !!voiced, mouth: voiced ? ear.open : 0,
     hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, eyesClosed: asleep || held || time % 4.7 < .14 || (soul > .62 && !bored),
     tilt: bored ? 0 : held ? -.12 : soul > .6 ? .05*sin(beat*PI/2) : 0,
-    sway: idle ? 0 : round(sin(beat * PI / 2) * soul * 4),
-    nod: round(idle ? drop*4 + sin(time * 2) * .7 : bored ? 2 : cos(beat * PI * 2) * soul * 1.8),
-    strum: round(hand), buzz, finger: Math.floor(beat*2) % 3,
+    sway: idle ? 0 : half(sin(beat * PI / 2) * soul * 4),
+    nod: half(idle ? drop*4 + sin(time * 2) * .7 : bored ? 2 : cos(beat * PI * 2) * soul * 1.8),
+    strum: half(hand), buzz, finger: Math.floor(beat*2) % 3,
     tap: !idle && !bored && beat % 1 < .3 ? 2 : 0,
-    fret: round(fret),
+    fret: half(fret),
     light: fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))
   })
   draw()
@@ -145,29 +147,29 @@ function head() {
   both(s => {
     const x = s*8
     if (pose.eyesClosed) {
-      p.rect(x-3,y+2,7,1,ink)
-      p.dot(x-3,y+1,ink)
-      p.dot(x+3,y+1,ink)
+      p.line(x-3,y+1,x-1.5,y+2.2,.5,ink)
+      p.line(x-1.5,y+2.2,x+1.5,y+2.2,.5,ink)
+      p.line(x+1.5,y+2.2,x+3,y+1,.5,ink)
     } else {
       // Tired of the world: the lids hang half way. Bored, they hang lower, and he looks at nothing, off to the side.
       const top = y + (pose.bored ? 1 : 0), tall = pose.bored ? 2 : 3, at = x + (pose.bored ? 1 : pose.down ? -1 : 0)
       p.rect(x-3,top+1,7,tall,0xfffdf2)
       p.rect(at-1,top+1,3,tall,0x4a3830)
       p.rect(at,top+1,1,tall,black)
-      if (!pose.bored) p.dot(at-1,top+1,0xffffff)
+      if (!pose.bored) dot(at-1,top+1,0xffffff)
       p.rect(x-4,top,9,1,ink)
-      p.dot(x+s*4,top+1,ink)
+      dot(x+s*4,top+1,ink)
       p.rect(x-2,top+tall+1,5,1,0xc9ae96)
     }
     // The brows: drawn together and up when he means it, flat when he does not care.
     if (pose.bored) p.rect(x-2,y-2,5,1,0x6b5850)
-    else p.line(x-s*3,y-3-(pose.soul > .5 ? 1 : 0),x+s*2,y-3,0,0x6b5850)
+    else p.line(x-s*3,y-3-(pose.soul > .5 ? 1 : 0),x+s*2,y-3,.5,0x6b5850)
     p.rect(s*13-1,y+5,3,2,0xf0b3a2)
     p.line(s*17,41,s*24,40,0,0x8a7468)
     p.line(s*17,43,s*23,44,0,0x8a7468)
   })
   p.rect(-1,39,3,1,0xc9736c)
-  p.dot(0,40,0xc9736c)
+  dot(0,40,0xc9736c)
   const h = round(pose.mouth*5)
   if (h > 1) {
     p.ell(0,43+h/4,3,1+h/2,ink,false)
@@ -176,7 +178,7 @@ function head() {
   } else {
     p.rect(-3,42,3,1,ink)
     p.rect(1,42,3,1,ink)
-    p.dot(0,41,ink)
+    dot(0,41,ink)
   }
 }
 
@@ -187,11 +189,11 @@ function scarf() {
     p.ell(0,y,w+1,4,ink,false)
     for (let j=-3;j<3;j++) {
       const half = round(w*Math.sqrt(1-((j+.5)/3.4)**2))
-      for (let x=-half;x<=half;x++) p.dot(x,y+j,cloth(Math.floor((x+40)/4),Math.floor((j+3)/3)))
+      for (let x=-half;x<=half;x++) dot(x,y+j,cloth(Math.floor((x+40)/4),Math.floor((j+3)/3)))
     }
   }
   p.poly([[-14,54],[-4,54],[-5,69],[-15,69]],ink)
-  for (let y=55;y<68;y++) for (let x=-13;x<=-6;x++) p.dot(x-(y>61?1:0),y,cloth(Math.floor((x+40)/4),Math.floor((y-55)/4)))
+  for (let y=55;y<68;y++) for (let x=-13;x<=-6;x++) dot(x-(y>61?1:0),y,cloth(Math.floor((x+40)/4),Math.floor((y-55)/4)))
   for (let x=-14;x<=-7;x+=2) p.rect(x,68,1,3,0xd9d2c4)
 }
 
@@ -234,7 +236,7 @@ function stool() {
   const wood = 0x8f5a3a, pale = 0xc08552, back = 0x5c3a2c, brass = 0xc79a4e
   for (const s of [-1,1]) p.line(76+8*s,72,76+11*s,93,1,back)
   // The far half of the ring lies behind the front legs, the near one before them.
-  const ring = (from,to,c,y) => { for (let a=from;a<=to;a+=.06) p.dot(76+round(19*cos(a)),y+round(3*sin(a)),c) }
+  const ring = (from,to,c,y) => { for (let a=from;a<=to;a+=.06) dot(76+round(19*cos(a)),y+round(3*sin(a)),c) }
   ring(PI,2*PI,0x8a6a38,82)
   for (const s of [-1,1]) {
     p.line(76+14*s,72,76+21*s,96,2,ink)
@@ -250,79 +252,83 @@ function stool() {
   p.ell(76,68,21,5,ink,false)
   p.ell(76,68,20,4,0x8c3b3f,false)
   p.ell(74,67,17,2,0xb4575a,false)
-  for (const s of [-1,1]) p.dot(76+17*s,71,0xf0cf90)
+  for (const s of [-1,1]) dot(76+17*s,71,0xf0cf90)
 }
 
 // A round stage: its boards run away from the eye, each with a tone of its own, and a worn rug lies in the middle.
 const MID = 85, tone = n => { const v = Math.sin(n*127.1)*43758.5; return v - Math.floor(v) }
 function floor() {
-  for (let y=MID-11;y<=MID+13;y++) for (let x=-70;x<=70;x++) {
-    const top = (x/70)**2 + ((y-MID)/11)**2 <= 1, rim = !top && y > MID && (x/70)**2 + ((y-3-MID)/11)**2 <= 1
-    if (!top && !rim) continue
-    if (rim) { boards.dot(80+x,y,(x/70)**2 + ((y-1-MID)/11)**2 <= 1 ? 0x8a5a44 : 0x3a2430); continue }
-    const lit = max(0,1-(x/60)**2-((y-MID)/10)**2)*pose.light, far = y-MID+34, u = x/far*4.5, n = Math.floor(u), seam = u-n < 4.5/far
-    const joint = Math.abs((y-MID)/11 - (tone(n+50)*1.6-.8)) < .045, step = Math.floor(lit*7)/7
-    const rx = x+4, r = (rx/36)**2 + ((y-MID-4)/6)**2
-    if (r <= 1) boards.dot(80+x,y,mix(r > .84 ? 0x3d2030 : r > .6 ? 0x9a7a5c : r < .1 || (r > .3 && r < .4) ? 0x7a4a48 : 0x5a2a3c, r > .84 ? 0x5e3040 : r > .6 ? 0xf0cf9a : r < .1 || (r > .3 && r < .4) ? 0xe0a070 : 0xb8565f, step))
-    else boards.dot(80+x,y,seam || joint ? mix(0x35202c,0x7a4a38,step) : mix(mix(0x4c313c,0x573942,tone(n)),mix(0xc9854f,0xe6a765,tone(n)),step))
+  for (let Y=(MID-9)*S;Y<H;Y++) for (let X=0;X<W;X++) {
+    const x = X/S+X0-80, y = Y/S-MID, top = (x/51)**2 + (y/9)**2, rim = (x/51)**2 + ((y-3)/9)**2, i = Y*W+X
+    boards.base[i] = 0
+    if (top > 1 && (y < 0 || rim > 1)) continue
+    if (top > 1) { boards.px(X,Y,(x/51)**2 + ((y-.7)/9)**2 <= 1 ? 0x9a664a : 0x3a2430); continue }
+    const lit = max(0,1-(x/46)**2-(y/8.5)**2)*pose.light, step = Math.floor(lit*10)/10
+    const far = y+30, u = x/far*4.5, n = Math.floor(u), seam = u-n < 2.6/far
+    const joint = Math.abs(y/9 - (tone(n+50)*1.6-.8)) < .03, r = ((x+4)/30)**2 + ((y-3)/4.6)**2, band = r < .1 || (r > .3 && r < .4)
+    if (r <= 1) boards.px(X,Y,mix(r > .88 ? 0x3d2030 : r > .66 ? 0x9a7a5c : band ? 0x7a4a48 : 0x5a2a3c, r > .88 ? 0x5e3040 : r > .66 ? 0xf0cf9a : band ? 0xe0a070 : 0xb8565f, step))
+    else boards.px(X,Y,seam || joint ? mix(0x35202c,0x7a4a38,step) : mix(mix(0x4c313c,0x573942,tone(n)),mix(0xc9854f,0xe6a765,tone(n)),step))
   }
 }
 
 function draw() {
   p.base.fill(0)
   if (fade) floor()
-  stool()
-  for (const s of [-1,1]) {
-    oval(76+11*s,81-LIFT,7,9,0x36384e)
-    oval(76+13*s,88-LIFT-(s>0 ? pose.tap : 0),7,3,fur)
-  }
-  p.at(76+pose.sway,-LIFT,()=>{
-    oval(0,65,18,15,blue)
-    p.line(-3,57,0,61,0,0xbfd0dc)
-    p.line(3,57,0,61,0,0xbfd0dc)
-    for (let x=-15;x<=15;x+=3) p.rect(x,77,1,2,denim)
-    p.tilt(0,46,pose.tilt,()=>p.at(0,pose.nod,head))
-    p.at(0,3,guitar)
-    scarf()
+  sheet(()=>{
+    stool()
+    for (const s of [-1,1]) {
+      oval(76+11*s,81-LIFT,7,9,0x36384e)
+      oval(76+13*s,88-LIFT-(s>0 ? pose.tap : 0),7,3,fur)
+    }
+    p.at(76+pose.sway,-LIFT,()=>{
+      oval(0,65,18,15,blue)
+      p.line(-3,57,0,61,0,0xbfd0dc)
+      p.line(3,57,0,61,0,0xbfd0dc)
+      for (let x=-15;x<=15;x+=3) p.rect(x,77,1,2,denim)
+      p.tilt(0,46,pose.tilt,()=>p.at(0,pose.nod,head))
+      p.at(0,3,guitar)
+      scarf()
+    })
   })
-  // Sample only the figure, before adding scenery or the sleeping z.
+  // Sample only the figure, before adding scenery or the sleeping z: 56 by 50 cells for the window, so that it knows where to take the mouse.
   if (host && (canvas.clientWidth !== lastWidth || time >= nextMask)) {
     let mask = ''
-    for (let y=1;y<100;y+=2) for (let x=1;x<160;x+=2)
+    for (let y=2;y<H;y+=4) for (let x=2;x<W;x+=4)
       mask += p.base[y*W+x] ? '1' : '0'
     if (mask !== lastMask || canvas.clientWidth !== lastWidth) host.postMessage('mask:'+mask)
     lastMask = mask
     lastWidth = canvas.clientWidth
     nextMask = time + .1
   }
-  if (note < 1.6 && !pose.idle) {
-    const x = 104+round(sin(note*4)*2), y = 58-LIFT-round(note*14)
-    p.rect(x,y,2,2,0xffd27a)
-    p.rect(x+2,y-5,1,6,0xffd27a)
-    p.rect(x+3,y-5,2,1,0xffd27a)
-  }
   const z = (drowsy-DOZE)%7
-  if (pose.asleep && z<2) {
-    const y = 17-round(z*5)
-    p.rect(105,y,5,1,cream)
-    p.line(109,y,105,y+4,0,cream)
-    p.rect(105,y+4,5,1,cream)
-  }
-  for (let y=0,i=0;y<100;y++) for (let x=0;x<160;x++,i++) {
-    const cat = p.base[y*W+x], c = cat || (fade && boards.base[y*W+x])
-    const shadow = y>=86 ? max(0,1-((x-76)/26)**2-((y-92)/4)**2) : 0
+  sheet(()=>{
+    if (note < 1.6 && !pose.idle) {
+      const x = 104+half(sin(note*4)*2), y = 58-LIFT-half(note*14)
+      p.ell(x+.5,y+.5,1.4,1,0xffd27a,false)
+      p.rect(x+1.5,y-5,.5,6,0xffd27a)
+      p.rect(x+2,y-5,1.5,1,0xffd27a)
+    }
+    if (pose.asleep && z<2) {
+      const y = 17-half(z*5)
+      p.rect(105,y,5,1,cream)
+      p.line(109,y,105,y+4,.5,cream)
+      p.rect(105,y+4,5,1,cream)
+    }
+  })
+  for (let Y=0,i=0;Y<H;Y++) for (let X=0;X<W;X++,i++) {
+    const x = X/S+X0, y = Y/S, cat = p.base[i], c = cat || (fade && boards.base[i])
+    const shadow = y>=86 ? max(0,1-((x-76)/26)**2-((y-93)/4)**2) : 0
     if (c) rgba[i] = (round(cat ? 255 : 255*fade+85*shadow*(1-fade))<<24) | (c&255)<<16 | (c&65280) | (c>>16&255)
     else if (shadow) rgba[i] = (round(85*shadow)<<24)|0x281d21
     else {
-      const edge = max(0,min(1,(14+.57*y-Math.abs(x-80))/12))
-      const alpha = edge*pose.light*(115-y*.85)*max(0,min(1,y/8,(84-y)/10))
+      const edge = max(0,min(1,(14+.4*y-Math.abs(x-80))/10))
+      const alpha = edge*pose.light*(120-y*.85)*max(0,min(1,y/8,(86-y)/10))
       rgba[i] = alpha < .5 ? 0 : (round(alpha)<<24) | 0x94dcff
     }
   }
-  for (let k=0;fade && k<12;k++) {
-    const y = 8+Math.floor((k*31+time*3)%65)
-    const x = round(80+(.48*y+5)*sin(k*15+time*.21))
-    if (!p.base[y*W+x]) rgba[y*160+x] = (round(fade*(130+65*sin(k+time)))<<24)|0xc3efff
+  for (let k=0;fade && k<14;k++) {
+    const y = 8+(k*31+time*3)%65, x = 80+(.34*y+5)*sin(k*15+time*.21), i = Math.floor(y*S)*W+Math.floor((x-X0)*S)
+    if (!p.base[i]) rgba[i] = (round(fade*lamp*(130+65*sin(k+time)))<<24)|0xc3efff
   }
   ctx.putImageData(frame,0,0)
 }

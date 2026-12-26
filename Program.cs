@@ -21,12 +21,12 @@ using Microsoft.Win32;
 class Buddy : Form
 {
     const string Instance = "Jongleur", Page = "https://jongleur.example/";
-    const int Transparent = 0x20, ExStyle = -20, Least = 160, Most = 700;
+    const int Transparent = 0x20, ExStyle = -20, Least = 112, Most = 896;
     static readonly string Home = AppDomain.CurrentDomain.BaseDirectory, PlaceFile = Path.Combine(Home, "window.txt");
     readonly Ear ear = new Ear();
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 33 };
     CoreWebView2Controller view;
-    /// Where the cat is, as the page last told: 80 by 50 cells of 0 and 1.
+    /// Where the cat is, as the page last told: 56 by 50 cells of 0 and 1.
     string mask;
     Point grab; Rectangle home; bool dragging; int ticks;
 
@@ -56,7 +56,7 @@ class Buddy : Form
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         web.WebResourceRequested += (s, e) => { if (!e.Request.Uri.StartsWith(Page, StringComparison.Ordinal)) e.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", ""); };
         web.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(Page, StringComparison.Ordinal)) e.Cancel = true; };
-        web.WebMessageReceived += (s, e) => { string word = e.TryGetWebMessageAsString(); if (word.Length == 4005 && word.StartsWith("mask:")) mask = word.Substring(5); };
+        web.WebMessageReceived += (s, e) => { string word = e.TryGetWebMessageAsString(); if (word.Length == 2805 && word.StartsWith("mask:")) mask = word.Substring(5); };
         web.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Fail(new Exception("The browser inside has stopped: " + e.Reason)); else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) web.Reload(); };
         web.NavigationCompleted += (s, e) =>
         {
@@ -69,11 +69,13 @@ class Buddy : Form
     void Fail(Exception x) { MessageBox.Show("Jongleur could not start.\n\n" + x.Message, Instance, MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
 
     // ---- the place ----
+    /// The picture is 224 by 200, and at first each of its pixels is one of the screen's, or two where these are very small.
+    static int Tall(int wide) => wide * 25 / 28;
     /// Where it was left, or the corner over the taskbar where that place is gone.
-    void Settle() { var area = Screen.PrimaryScreen.WorkingArea; int wide = Math.Min(Most, 300 * DeviceDpi / 96); Bounds = LastPlace() ?? new Rectangle(area.Right - wide, area.Bottom - wide * 5 / 8, wide, wide * 5 / 8); }
+    void Settle() { var area = Screen.PrimaryScreen.WorkingArea; int wide = 224 * Math.Max(1, (int)Math.Round(DeviceDpi / 144.0)), tall = Tall(wide); Bounds = LastPlace() ?? new Rectangle(area.Right - wide, area.Bottom - tall, wide, tall); }
     static Rectangle? LastPlace()
     {
-        try { var n = File.ReadAllText(PlaceFile).Split(',').Select(int.Parse).ToArray(); var r = new Rectangle(n[0], n[1], n[2], n[2] * 5 / 8); return n[2] >= Least && n[2] <= Most && Screen.AllScreens.Any(s => s.Bounds.Contains(r.X + r.Width / 2, r.Y + r.Height / 2)) ? r : (Rectangle?)null; }
+        try { var n = File.ReadAllText(PlaceFile).Split(',').Select(int.Parse).ToArray(); var r = new Rectangle(n[0], n[1], n[2], Tall(n[2])); return n[2] >= Least && n[2] <= Most && Screen.AllScreens.Any(s => s.Bounds.Contains(r.X + r.Width / 2, r.Y + r.Height / 2)) ? r : (Rectangle?)null; }
         catch (Exception x) when (x is IOException || x is FormatException || x is OverflowException || x is IndexOutOfRangeException || x is UnauthorizedAccessException) { return null; }
     }
     void Keep() { try { File.WriteAllText(PlaceFile, Left + "," + Top + "," + Width); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { Debug.WriteLine(x); } }
@@ -82,7 +84,7 @@ class Buddy : Form
     protected override bool ShowWithoutActivation => true;
     /// Never active, no entry in Alt+Tab, drawn by the page alone, and at first nothing for the mouse.
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x200000 | 0x80000 | 0x80 | Transparent; return p; } }
-    bool Hits(Point p) => mask != null && ClientRectangle.Contains(p) && mask[p.Y * 50 / ClientSize.Height * 80 + p.X * 80 / ClientSize.Width] == '1';
+    bool Hits(Point p) => mask != null && ClientRectangle.Contains(p) && mask[p.Y * 50 / ClientSize.Height * 56 + p.X * 56 / ClientSize.Width] == '1';
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // clicked, it stays inactive
@@ -98,7 +100,7 @@ class Buddy : Form
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
-        if (dragging || !Hits(e.Location)) return; int w = Math.Max(Least, Math.Min(Most, Width + Math.Sign(e.Delta) * 32)), h = w * 5 / 8; var area = Screen.FromControl(this).WorkingArea;
+        if (dragging || !Hits(e.Location)) return; int w = Math.Max(Least, Math.Min(Most, Width + Math.Sign(e.Delta) * 28)), h = Tall(w); var area = Screen.FromControl(this).WorkingArea;
         Bounds = new Rectangle(Math.Min(area.Right - w, Math.Max(area.Left, Left + e.X - e.X * w / Width)), Math.Min(area.Bottom - h, Math.Max(area.Top, Top + e.Y - e.Y * h / Height)), w, h); Keep();
     }
     /// Ten times a second: away while another program fills the screen, and open to the mouse only where the cat is.

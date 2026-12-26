@@ -1,5 +1,5 @@
 // A tiny pixel canvas: flat shapes with stepped shading, and groups that get a dark outline of their own.
-export const W = 240, H = 150
+export const W = 224, H = 200
 const FILLED = 1 << 24, GLOW = 1 << 25, FAR = 1 << 26
 const scale = (c, r, g, b) => Math.min(255, (c >> 16 & 255) * r) << 16 | Math.min(255, (c >> 8 & 255) * g) << 8 | Math.min(255, (c & 255) * b)
 const memo = f => { const m = new Map(); return c => { let v = m.get(c); if (v === undefined) m.set(c, v = f(c)); return v } }
@@ -72,7 +72,7 @@ export class Pixels {
       }
     }
   }
-  at(x, y, fn) { const [a, b] = [this.ox, this.oy]; this.ox += Math.round(x); this.oy += Math.round(y); fn(); this.ox = a; this.oy = b }
+  at(x, y, fn) { const [a, b] = [this.ox, this.oy]; const k = this.z?.s ?? 1; this.ox += Math.round(x * k) / k; this.oy += Math.round(y * k) / k; fn(); this.ox = a; this.oy = b }
   /** While `over` is set all is drawn upside down, rows 0 and `over` changing places. */
   tilt(x, y, a, fn) { let over = this.over; if (this.z) { [x, y] = this.to2(x, y); if (over) over = Math.round(2 * (this.z.y + (over / 2 - this.z.y) * this.z.s)) } else { x += this.ox; y += this.oy } this.cx = Math.round(x); this.cy = over ? over - Math.round(y) : Math.round(y); this.slant = a; fn(); this.slant = 0 }
 }
