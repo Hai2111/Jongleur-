@@ -13,10 +13,10 @@ He is no alarm clock, though. It takes him a few seconds, never the same number,
 - **Tiny:** a download of about 4 MB.
 
 ## How to use
-1. Download [Jongleur.zip](release/Jongleur.zip) and unzip it.
+1. **[Download Jongleur.zip](https://github.com/Hai2111/Jongleur-/raw/main/release/Jongleur.zip)** (4 MB) and unzip it.
 2. Open `Jongleur.exe` and play a song with a guitar or a singer in it.
 
-Drag him to move, scroll to resize, right-click for the menu. Needs Windows 11 (64-bit); the WebView2 it uses is already part of Windows. The program is not signed, so Windows may ask before it opens it the first time.
+Drag him to move, scroll to resize, right-click for the menu. Needs Windows 11 (64-bit); the WebView2 it uses is already part of Windows. The program is not signed, so the first time Windows may say it protected your PC: choose *More info*, then *Run anyway*.
 
 ## How it works
 `Ear.cs` listens to what the computer plays and measures it thirty times a second. `Judge.cs` asks a small neural net once a second whether anybody sings and whether a guitar is played. `Program.cs` is the see-through window, and `web/` draws the cat.
