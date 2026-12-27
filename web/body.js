@@ -84,29 +84,29 @@ function curtain(s, swing, gloom) {
 function eye(s, pose, time) {
   const { gloom = 0, joy = 0, plead = 0 } = pose
   const x = turned(s*7,3.5), low = 26
-  const h = half(pose.lids*(6.5-1.6*gloom+1.7*joy+1.4*plead)), top = low-h
+  const h = half(pose.lids*(4.8-1.1*gloom+1.1*joy+.9*plead)), top = low-h
   const pupil = x+half(Math.max(-1.5,Math.min(1.5,1.2*pose.look+yaw))), arch = Math.max(0,pose.brow)
-  const inner = 19.4-1.6*arch-gloom-.5*plead-joy, outer = 19.6+gloom-plead-joy
+  const inner = 20.2-1.6*arch-gloom-.5*plead-joy, outer = 20.4+gloom-plead-joy
   for (const o of [0,.5]) stroke(x-2*s,inner+o,x+s,outer-.6+o,brown)
   stroke(x+s,outer-.6,x+2.5*s,outer,brown)
   if (h > 0) {
-    fill(x,top+h/2,s*yaw > .4 ? 3 : 3.5,h/2,white)
+    fill(x,top+h/2,s*yaw > .4 ? 2.5 : 3,h/2,white)
     // Clip the iris under the lid so it stays round through a blink.
     for (let y=0;y<h;y+=.5) {
-      const w = half(Math.sqrt(Math.max(0,7.5+4.5*plead-(y-2.7-.7*plead)**2)))
+      const w = half(Math.sqrt(Math.max(0,4.6+1.6*plead-(y-2-.4*plead)**2)))
       p.rect(pupil-w,low-.5-y,2*w+.5,.5,y<1 ? gold : y<1+joy ? honey : y<2.5+joy ? amber : rust)
-      if (y>=1) p.rect(pupil-1-plead,low-.5-y,2.5+2*plead,.5,black)
+      if (y>=.5) p.rect(pupil-1-.5*plead,low-.5-y,2.5+plead,.5,black)
     }
-    if (h>=2) p.rect(pupil-1-plead,top+.5+plead,1+plead,Math.min(h-1,1+plead),white)
+    if (h>=2) p.rect(pupil-1-.5*plead,top+.5+.5*plead,1+.5*plead,Math.min(h-1,1+.5*plead),white)
     stroke(x-1.5,low+.5,x+1.5,low+.5,sand)
     if (plead>.15 && h>=3) {
-      p.rect(pupil+1,low-2.5,plead,plead,white)
+      p.rect(pupil+1,low-1.5,.5*plead,.5*plead,white)
       const y = low-.5+half(.35*plead*Math.sin(time*19))
       stroke(x-2*plead,y,x+2*plead,y,white)
     }
   }
   // The upper lid, turned down a little at both ends; shut, it hangs as a soft arc.
-  const bend = !h ? -1.5 : pose.bored ? 0 : 1, w = s*yaw > .4 ? 3 : 3.5     // the far eye looks narrower
+  const bend = !h ? -1.5 : pose.bored ? 0 : 1, w = (s*yaw > .4 ? 3 : 3.5)-(h ? .5 : 0)     // the far eye looks narrower
   if (h) {
     p.line(x-1.5,top,x+1.5,top,.5,ink)
     p.line(x-w,top+bend,x-1.5,top,.5,ink)
