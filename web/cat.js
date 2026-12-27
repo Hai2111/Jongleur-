@@ -1,14 +1,14 @@
-import { Pixels, W, H, mix } from './pixels.js'
+import { p, W, H, sheet, half } from './sheet.js'
+import { cat } from './body.js'
+import { stool, floor, compose } from './stage.js'
 import { Ear } from './ear.js'
 
-const ear = new Ear(), p = new Pixels()
+const ear = new Ear()
 const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d')
 const frame = ctx.createImageData(W, H), rgba = new Uint32Array(frame.data.buffer)
-const { sin, cos, round, min, max, PI } = Math
-// Everything below is laid out on a sheet of 160 by 100, of which the columns from 28 to 140 are shown, each unit two pixels wide: curves and thin lines gain by it.
-const S = 2, X0 = 28, sheet = fn => p.grow(X0*S,0,S,fn), dot = (x,y,c) => p.rect(x,y,1,1,c), half = v => round(v*S)/S
-const pose = { fret: 0 }
-let time = 0, quiet = 0, stale = 3, stroke = 1, volume = 0, strength = 0, beat = 0
+const { sin, cos, abs, round, min, max, PI } = Math
+const pose = { fret: 0, legs: [] }
+let down = true, off = 0, change = 0, time = 0, quiet = 0, stale = 3, stroke = 1, volume = 0, strength = 0, beat = 0
 let sungFor = 9, playedFor = 9, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, lastMask = '', lastWidth = 0
 
 // By loudness and pitch alone a guitar passes for a singer, so the mouth waits for the net: of clips with a voice it found 83 in 100, of those without 7.
@@ -39,11 +39,12 @@ function feed({ heard, level = 0, voice, guitar }) {
   }
 }
 
-// Down and up over the beat, as most pop songs are strummed; 0 is a hand that passes over the strings.
+// Down on the beat and up between, as most pop songs are strummed. The arm never stops: at 0 it goes the same way, clear of the strings.
 const WAY = [1,0,1,-1,0,-1,1,-1], LAZY = [1,0,0,0,1,0,0,0]
 function strike(way, hard) {
   stroke = 0
-  aim = way * (2 + 5*hard)
+  down = way > 0
+  aim = way * (2 + 4*hard)
   buzz = max(buzz, .4 + .6*hard)
   if (hard > .75 && note > 2.5) note = 0
 }
@@ -64,6 +65,99 @@ function wire(dt, lit) {
   lamp += (to - lamp) * min(1, dt*11)
 }
 
+// What hangs on him follows him late and swings past: hair, scarf, tail. Small steps, or a slow clock would throw it about.
+const loose = (k, d) => ({ at: 0, v: 0, k, d, to(goal, dt) {
+  for (let n = Math.ceil(dt/.034), h = dt/n; n; n--) { this.v += ((goal - this.at)*this.k - this.v*this.d)*h; this.at += this.v*h }
+  return this.at
+} })
+const body = loose(60,11), skull = loose(90,10), lock = loose(70,5), wool = loose(38,4), tail = loose(22,4), look = loose(120,20), lids = loose(500,42), waist = loose(14,6.5)
+let side = 0, stay = 6, blink = 3, twitch = [4,7], glance = 5, eye = 0, sigh = 9, blue = 20, unsung = 9, mask = 1, yawn = 9, woke = 9, slept = false, hush = true
+let say = 'a', shut = true, chin = 0, peg = 9
+const bump = (t, long) => t < long ? sin(t/long*PI)**2 : 0
+
+// Two legs, each with a foot that swings from the knee (x), lifts (y) and turns at the toes (turn), and a knee that bobs.
+const legs = [0,1].map(() => ({ x: loose(45,5), y: loose(160,16), turn: loose(160,16), knee: loose(160,15) }))
+function walk(dt, idle, asleep, air, out) {
+  const near = (b, long) => max(0,1-b*long), startled = woke < .35 ? 1 : 0
+  legs.forEach((leg, i) => {
+    let x = 0, y = 0, turn = 0, knee = 0
+    if (asleep) {
+      // They hang loose, and one of them runs after something in a dream now and then.
+      const dream = time % 17 < 1.4 && i ? sin(time*22) : 0
+      x = 1.5*dream; turn = -.12 + .15*dream
+    } else if (idle || bored) {
+      // Nothing to do: one leg dangles to and fro, the other foot turns at the ankle.
+      x = i ? 4*sin(time*2.1) : 0
+      y = i ? -abs(sin(time*2.1)) : 0
+      turn = i ? .16*sin(time*2.1-.6) : .14*max(0,sin(time*.9))
+    } else {
+      // The right foot keeps the beat; the left joins on every other one when the song carries him, and he stamps on the first of the bar.
+      const hit = i ? near(beat%1,3.2) : soul > .6 ? near((beat+1)%2,2.6) : 0, first = i && beat%4 < 1 ? 1.5 : 1
+      turn = .3*hit*(.5+.5*soul)*first; knee = 1.6*hit*soul*first; y = -1*hit*soul*(first-.5)
+      x = i ? 1.2*sin(beat*PI/2)*soul : 0
+    }
+    // A sigh stretches them out and lets them drop; a fright pulls both up.
+    x += (i ? 2.5 : -1)*air*(idle || bored ? 1 : .4); y += out - 4*startled; knee += 3*startled + air
+    pose.legs[i] = { x: leg.x.to(x,dt), y: leg.y.to(y,dt), turn: leg.turn.to(turn,dt), knee: leg.knee.to(knee,dt) }
+  })
+}
+
+/** Everything that moves by itself, whatever is played; `idle`, `asleep`, `held` and `voiced` are what he does now. */
+function live(dt, { idle, asleep, held, voiced }) {
+  // He starts out of his sleep, and sighs when a song is over.
+  if (slept && !asleep) woke = 0
+  if (idle && !hush && !asleep) blue = 1
+  slept = asleep
+  hush = idle
+  woke += dt
+  blink = blink < -.16 ? between(2,6.5) : blink - dt
+  twitch = twitch.map(t => t < -.3 ? between(3,14) : t - dt)
+  if ((glance -= dt) < 0) {
+    glance = between(1.5,5)
+    eye = asleep ? 0 : idle || bored ? [-1,-.5,.5,1][Math.floor(Math.random()*4)]*(Math.random() < .3 ? 0 : 1) : 0
+  }
+  // Life weighs on him: every so often a long breath in, and out again. Never while he sings; seldom in his sleep.
+  sigh += dt
+  unsung = voiced && ear.open > .15 ? 0 : unsung + dt
+  if ((blue -= dt) < 0 && unsung > 1.5) {
+    sigh = 0
+    blue = asleep ? between(25,50) : bored ? between(4,7) : idle ? between(4,8) : between(18,35)
+  }
+  const inhale = bump(min(sigh,1.1),2.2), out = sigh > 1.1 && sigh < 3.4 ? bump(sigh-1.1,2.3) : 0, air = sigh < 1.1 ? inhale : max(0,1-(sigh-1.1)*1.4)
+  // The scarf stays up over his nose; he only pulls it down to sing, and not even then when he has had enough.
+  mask += ((unsung < 2.5 && !bored ? 0 : 1) - mask) * min(1,dt*6)
+  yawn = idle && !asleep && drowsy > DOZE-3 && drowsy < DOZE-.4 && !gone ? drowsy-(DOZE-3) : 9
+  // A new shape of the mouth for each syllable, as the ear tells only how far it is open.
+  const open = voiced && ear.open > .15
+  if (open && shut) say = 'aeiou'.replace(say,'')[Math.floor(Math.random()*4)]
+  shut = !open
+  chin += ((voiced && (held || soul > .75 && ear.open > .75) ? 1 : 0) - chin) * min(1,dt*5)
+  // Left alone and still awake, or bored between two songs, he turns a peg and listens.
+  peg = idle && !asleep && yawn > 2.6 ? peg + dt : 0
+  const tune = peg > 1.2 && peg < 4 ? min(1,(peg-1.2)*3,(4-peg)*3) : 0
+  walk(dt, idle, asleep, air, out)
+  // Now and then he swivels on the stool to one side, stays a while, and comes back.
+  if ((stay -= dt) < 0) {
+    side = side || asleep ? 0 : Math.random() < .5 ? -1 : 1
+    stay = side ? between(3,6) : idle || bored ? between(3,7) : between(8,18)
+  }
+  const turn = beat*PI/2, lean = body.to(idle ? 0 : sin(turn)*soul*1.6, dt)
+  const drop = asleep ? min(1,(drowsy-DOZE)/3) : 0, breath = asleep ? sin(time*1.5) : sin(time*2.2)
+  const nod = skull.to((idle ? 1+drop*2 : bored ? 1.5 : cos(beat*PI*2)*soul*1.5) - 2.5*air + 1.5*out, dt)
+  const wide = asleep || held || blink < 0 ? 0 : woke < .7 ? 1.15 : sigh < 3.4 && sigh > .5 ? .12 : bored ? .4 : tune > .5 ? .3 : yawn < 2.6 ? 1-bump(yawn,2.6) : soul > .62 ? 0 : idle ? .62-.35*min(1,drowsy/DOZE) : .62
+  Object.assign(pose, {
+    lean, nod, breath: (breath+1)/2 *(1-air) + 2.4*air, lids: max(0,min(1.15,lids.to(wide,dt))),
+    say, chin, tune, yaw: max(-1,min(1,waist.to(asleep || tune ? 0 : side,dt))),
+    headTilt: tune ? .07*tune : idle ? -.05*drop : bored ? .04 : held ? -.12 : .05*soul*sin(turn-.5),
+    look: look.to(tune ? 1 : eye,dt), brow: bored ? .6 : woke < .7 ? 1 : idle ? .9 : max(.6,soul), smile: idle || bored ? -1 : 0, mask, out, sigh,
+    yawn: yawn < 2.6 ? bump(yawn,2.6) : 0,
+    ears: twitch.map(t => (t < 0 ? sin(-t/.3*PI) : 0) + (woke < .7 ? .6 : bored || idle ? -.5 : 0)),
+    hair: max(-3,min(3,lock.to(-lean*1.2 - body.v*.12,dt))), scarf: max(-3,min(3,wool.to(-body.v*.35,dt))),
+    tail: tail.to(asleep ? .1*breath : idle ? .35*sin(time*1.1) : bored ? (time%2.2 < .3 ? 1 : -.2) : sin(turn*2)*soul, dt),
+    shoulder: (idle ? 0 : max(0,1-stroke*5)*soul) + 1.5*air,
+  })
+}
+
 function resting() { return !strength || quiet >= 2 || min(sungFor, playedFor) >= HOLD }
 function step(dt = drowsy >= DOZE ? .2 : resting() ? .1 : 1 / 30) {
   time += dt
@@ -75,7 +169,7 @@ function step(dt = drowsy >= DOZE ? .2 : resting() ? .1 : 1 / 30) {
   if (drowsy > FORGOTTEN) gone = true
   stroke += dt
   const idle = resting(), voiced = stale < .16 && sungFor < HOLD && ear.sings
-  const asleep = drowsy >= DOZE, drop = min(1,max(0,(drowsy-DOZE)/3))
+  const asleep = drowsy >= DOZE
   fade = !idle && quiet < .2 ? min(1,fade+dt) : max(0,fade-dt/2)
   wire(dt, !idle && quiet < .2)
   volume += ((quiet < .2 ? strength : 0) - volume) * min(1, dt * 4)
@@ -93,202 +187,37 @@ function step(dt = drowsy >= DOZE ? .2 : resting() ? .1 : 1 / 30) {
     if (now !== was && way && ear.period) strike(way, bored ? .1 : min(1, soul * (now % 4 ? .75 : 1)))
   }
   const held = voiced && ear.drawn > .85
-  hand += ((idle ? 0 : stroke < 1.2 ? aim : aim*.4) - hand) * min(1, dt*(stroke < .2 ? 26 : 6))
+  // Kept time, the hand is a pendulum that crosses the strings just on the beat. Without a beat it waits above them, falls through at each stroke and goes back.
+  const kept = !idle && ear.period && quiet < .2, far = 2.2+3.6*soul
+  const goal = idle ? 1 : kept ? far*sin(beat*PI*(bored ? 1 : 2)) : stroke < .22 ? aim : -abs(aim)*.7
+  hand += (goal - hand) * min(1, dt*(kept || stroke < .22 ? 26 : 6))
+  const near = round(beat*2)
+  off += ((kept && !(bored ? LAZY : WAY)[near % 8] ? 1 : 0) - off) * min(1, dt*18)
   buzz = max(0, buzz - dt*2.2)
   note += dt
-  fret += ((idle ? 0 : [0, 5, 2, -2][Math.floor(beat / 8) % 4]) - fret) * min(1, dt*9)
+  // One chord to a bar, held still; a little before the next the fingers let go and slide there.
+  const bar = Math.floor((beat+.3)/4)
+  change += ((!idle && beat > 1 && (beat+.3)%4 < .4 ? 1 : 0) - change) * min(1, dt*18)
+  fret += ((idle ? 0 : [0, 5, 2, -2][bar % 4]) - fret) * min(1, dt*14)
   Object.assign(pose, {
     idle, voiced: !!voiced, mouth: voiced ? ear.open : 0,
-    hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, eyesClosed: asleep || held || time % 4.7 < .14 || (soul > .62 && !bored),
-    tilt: bored ? 0 : held ? -.12 : soul > .6 ? .05*sin(beat*PI/2) : 0,
-    sway: idle ? 0 : half(sin(beat * PI / 2) * soul * 4),
-    nod: half(idle ? drop*4 + sin(time * 2) * .7 : bored ? 2 : cos(beat * PI * 2) * soul * 1.8),
-    strum: half(hand), buzz, finger: Math.floor(beat*2) % 3,
-    tap: !idle && !bored && beat % 1 < .3 ? 2 : 0,
+    hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, 
+    strum: half(hand), buzz, downstroke: down, change,
     fret: half(fret),
-    light: fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))
+    fade, lamp, strumX: half(-2.5*off), light: fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))
   })
+  live(dt, { idle, asleep, held, voiced: !!voiced })
+  pose.eyesClosed = pose.lids < .12
   draw()
   return pose
 }
 
-const ink = 0x241e2b, fur = 0xe5d4bb, cream = 0xffefd2, black = 0x191825
-const blue = 0x7996ae, denim = 0x506581
-function oval(x, y, w, h, c) {
-  p.ell(x, y, w + 1, h + 1, ink, false)
-  p.ell(x, y, w, h, c)
-}
-
-// Drawn for one side and mirrored, so that a line stays a line.
-function head() {
-  const hair = 0x211f2e, sheen = 0x4b4860, both = f => { f(-1); f(1) }, side = (s,pts,c) => p.poly(pts.map(([x,y]) => [s*x,y]),c)
-  both(s => {
-    side(s,[[6,24],[17,12],[21,31]],ink)
-    side(s,[[8,24],[16,14],[19,30]],fur)
-    side(s,[[11,24],[16,18],[17,27]],0xe09a90)
-  })
-  oval(0,36,19,12,fur)
-  p.ell(0,40,15,7,cream,false)
-  // The hair: parted in the middle, it lifts off the brow and falls to either side like a curtain, its ends turned out at the cheeks.
-  both(s => {
-    side(s,[[0,18],[4,16],[11,17],[17,21],[21,28],[22,35],[20,41],[17,36],[14,31],[9,28],[5,29],[3,25],[0,23]],ink)
-    side(s,[[0,19],[4,17],[10,18],[16,22],[20,28],[21,34],[20,38],[18,33],[14,29],[9,26],[5,27],[4,23],[0,21]],hair)
-    // Light along the strands, and a few that go their own way.
-    p.line(s*4,19,s*10,20,0,sheen)
-    p.line(s*10,20,s*16,25,0,sheen)
-    p.line(s*5,22,s*12,24,0,0x37344a)
-    p.line(s*12,24,s*18,31,0,0x37344a)
-    p.line(s*5,27,s*4,31,0,hair)
-    p.line(s*10,27,s*12,31,0,hair)
-  })
-  p.line(-2,15,-4,13,0,hair)
-  p.line(1,17,3,14,0,hair)
-  const y = 34 + (pose.down || pose.bored ? 1 : 0)
-  both(s => {
-    const x = s*8
-    if (pose.eyesClosed) {
-      p.line(x-3,y+1,x-1.5,y+2.2,.5,ink)
-      p.line(x-1.5,y+2.2,x+1.5,y+2.2,.5,ink)
-      p.line(x+1.5,y+2.2,x+3,y+1,.5,ink)
-    } else {
-      // Tired of the world: the lids hang half way. Bored, they hang lower, and he looks at nothing, off to the side.
-      const top = y + (pose.bored ? 1 : 0), tall = pose.bored ? 2 : 3, at = x + (pose.bored ? 1 : pose.down ? -1 : 0)
-      p.rect(x-3,top+1,7,tall,0xfffdf2)
-      p.rect(at-1,top+1,3,tall,0x4a3830)
-      p.rect(at,top+1,1,tall,black)
-      if (!pose.bored) dot(at-1,top+1,0xffffff)
-      p.rect(x-4,top,9,1,ink)
-      dot(x+s*4,top+1,ink)
-      p.rect(x-2,top+tall+1,5,1,0xc9ae96)
-    }
-    // The brows: drawn together and up when he means it, flat when he does not care.
-    if (pose.bored) p.rect(x-2,y-2,5,1,0x6b5850)
-    else p.line(x-s*3,y-3-(pose.soul > .5 ? 1 : 0),x+s*2,y-3,.5,0x6b5850)
-    p.rect(s*13-1,y+5,3,2,0xf0b3a2)
-    p.line(s*17,41,s*24,40,0,0x8a7468)
-    p.line(s*17,43,s*23,44,0,0x8a7468)
-  })
-  p.rect(-1,39,3,1,0xc9736c)
-  dot(0,40,0xc9736c)
-  const h = round(pose.mouth*5)
-  if (h > 1) {
-    p.ell(0,43+h/4,3,1+h/2,ink,false)
-    p.ell(0,43+h/4,2,h/2,0x7a2f3c,false)
-    if (h > 2) p.rect(-1,43+round(h/2),3,1,0xf08c80)
-  } else {
-    p.rect(-3,42,3,1,ink)
-    p.rect(1,42,3,1,ink)
-    dot(0,41,ink)
-  }
-}
-
-// A soft scarf in two folds, the check running along them, and a fringed end that hangs down.
-const cloth = (i,j) => [[black,0x8e8d97],[0x6a6974,0xf6efe0]][i&1][j&1]
-function scarf() {
-  for (const [y,w] of [[54,17],[49,16]]) {
-    p.ell(0,y,w+1,4,ink,false)
-    for (let j=-3;j<3;j++) {
-      const half = round(w*Math.sqrt(1-((j+.5)/3.4)**2))
-      for (let x=-half;x<=half;x++) dot(x,y+j,cloth(Math.floor((x+40)/4),Math.floor((j+3)/3)))
-    }
-  }
-  p.poly([[-14,54],[-4,54],[-5,69],[-15,69]],ink)
-  for (let y=55;y<68;y++) for (let x=-13;x<=-6;x++) dot(x-(y>61?1:0),y,cloth(Math.floor((x+40)/4),Math.floor((y-55)/4)))
-  for (let x=-14;x<=-7;x+=2) p.rect(x,68,1,3,0xd9d2c4)
-}
-
-function guitar() {
-  const grip = 31 + pose.fret
-  p.line(14,65,grip,68-grip/5,5,denim)
-  for (const [x,y,r] of [[-15,73,13],[2,70,10]]) oval(x,y,r,r,0xa54b30)
-  for (const [x,y,r] of [[-15,71,12],[2,68,9]]) p.ell(x,y,r,r,0xffbd61,false)
-  p.ell(-5,70,8,9,0xffbd61,false)
-  p.line(3,68,44,60,4,ink)
-  p.line(3,68,44,60,3,0x70403a)
-  for (let i=10;i<=41;i+=4) p.rect(i,65-round((i-3)/5),1,7,0xda9672)
-  p.line(43,60,51,58,4,ink)
-  p.line(43,60,51,58,3,0xac5935)
-  for (const d of [-4,4]) for (let i=44;i<=51;i+=3) p.rect(i,60-round((i-43)/4)+d,2,2,cream)
-  p.ell(-4,69,6,6,0xad5026,false)
-  p.ell(-4,69,5,5,cream,false)
-  p.ell(-4,69,4,4,ink,false)
-  p.rect(-20,68,4,10,0x642e29)
-  // A struck string swings: its middle stands off, now above, now below.
-  const swing = pose.buzz > .25 ? (Math.floor(time*30) % 2 ? 1 : -1) : 0
-  for (const d of [-2,0,2]) {
-    const off = d ? swing : -swing, c = pose.buzz > .25 ? 0xfffbe8 : 0xffedb7
-    p.line(-18,72+d,8,67+d+off,0,c)
-    p.line(8,67+d+off,43,60+d,0,c)
-  }
-  oval(grip,72-round(grip/5),4,4,fur)
-  for (let i=0;i<3;i++) p.rect(grip-2+i*2,68-round(grip/5)-(pose.finger===i && !pose.idle ? 1 : 0),1,3,cream)
-  p.line(-18,61,-22,65,6,ink)
-  p.line(-18,61,-22,65,5,blue)
-  p.line(-22,65,-15,69+pose.strum,5,denim)
-  oval(-12,71+pose.strum,5,4,fur)
-  p.rect(-12,69+pose.strum,3,1,cream)
-}
-
-const boards = new Pixels()
-// A tall bar stool: a leather cushion on four turned legs, and a brass ring for the feet.
-const LIFT = 11
-function stool() {
-  const wood = 0x8f5a3a, pale = 0xc08552, back = 0x5c3a2c, brass = 0xc79a4e
-  for (const s of [-1,1]) p.line(76+8*s,72,76+11*s,93,1,back)
-  // The far half of the ring lies behind the front legs, the near one before them.
-  const ring = (from,to,c,y) => { for (let a=from;a<=to;a+=.06) dot(76+round(19*cos(a)),y+round(3*sin(a)),c) }
-  ring(PI,2*PI,0x8a6a38,82)
-  for (const s of [-1,1]) {
-    p.line(76+14*s,72,76+21*s,96,2,ink)
-    p.line(76+14*s,72,76+21*s,96,1,wood)
-    p.line(76+14*s-1,72,76+21*s-1,95,0,pale)
-    p.rect(76+21*s-2,96,5,2,ink)
-  }
-  ring(0,PI,ink,84)
-  ring(0,PI,brass,83)
-  ring(PI*.55,PI*.8,0xf3d694,83)
-  p.ell(76,71,22,4,ink,false)
-  p.ell(76,71,21,3,pale,false)
-  p.ell(76,68,21,5,ink,false)
-  p.ell(76,68,20,4,0x8c3b3f,false)
-  p.ell(74,67,17,2,0xb4575a,false)
-  for (const s of [-1,1]) dot(76+17*s,71,0xf0cf90)
-}
-
-// A round stage: its boards run away from the eye, each with a tone of its own, and a worn rug lies in the middle.
-const MID = 85, tone = n => { const v = Math.sin(n*127.1)*43758.5; return v - Math.floor(v) }
-function floor() {
-  for (let Y=(MID-9)*S;Y<H;Y++) for (let X=0;X<W;X++) {
-    const x = X/S+X0-80, y = Y/S-MID, top = (x/51)**2 + (y/9)**2, rim = (x/51)**2 + ((y-3)/9)**2, i = Y*W+X
-    boards.base[i] = 0
-    if (top > 1 && (y < 0 || rim > 1)) continue
-    if (top > 1) { boards.px(X,Y,(x/51)**2 + ((y-.7)/9)**2 <= 1 ? 0x9a664a : 0x3a2430); continue }
-    const lit = max(0,1-(x/46)**2-(y/8.5)**2)*pose.light, step = Math.floor(lit*10)/10
-    const far = y+30, u = x/far*4.5, n = Math.floor(u), seam = u-n < 2.6/far
-    const joint = Math.abs(y/9 - (tone(n+50)*1.6-.8)) < .03, r = ((x+4)/30)**2 + ((y-3)/4.6)**2, band = r < .1 || (r > .3 && r < .4)
-    if (r <= 1) boards.px(X,Y,mix(r > .88 ? 0x3d2030 : r > .66 ? 0x9a7a5c : band ? 0x7a4a48 : 0x5a2a3c, r > .88 ? 0x5e3040 : r > .66 ? 0xf0cf9a : band ? 0xe0a070 : 0xb8565f, step))
-    else boards.px(X,Y,seam || joint ? mix(0x35202c,0x7a4a38,step) : mix(mix(0x4c313c,0x573942,tone(n)),mix(0xc9854f,0xe6a765,tone(n)),step))
-  }
-}
-
 function draw() {
   p.base.fill(0)
-  if (fade) floor()
+  if (pose.fade) floor(pose)
   sheet(()=>{
-    stool()
-    for (const s of [-1,1]) {
-      oval(76+11*s,81-LIFT,7,9,0x36384e)
-      oval(76+13*s,88-LIFT-(s>0 ? pose.tap : 0),7,3,fur)
-    }
-    p.at(76+pose.sway,-LIFT,()=>{
-      oval(0,65,18,15,blue)
-      p.line(-3,57,0,61,0,0xbfd0dc)
-      p.line(3,57,0,61,0,0xbfd0dc)
-      for (let x=-15;x<=15;x+=3) p.rect(x,77,1,2,denim)
-      p.tilt(0,46,pose.tilt,()=>p.at(0,pose.nod,head))
-      p.at(0,3,guitar)
-      scarf()
-    })
+    stool(pose, time)
+    cat(pose, time)
   })
   // Sample only the figure, before adding scenery or the sleeping z: 56 by 50 cells for the window, so that it knows where to take the mouse.
   if (host && (canvas.clientWidth !== lastWidth || time >= nextMask)) {
@@ -303,33 +232,24 @@ function draw() {
   const z = (drowsy-DOZE)%7
   sheet(()=>{
     if (note < 1.6 && !pose.idle) {
-      const x = 104+half(sin(note*4)*2), y = 58-LIFT-half(note*14)
+      const x = 104+half(sin(note*4)*2), y = 37-half(note*14)
       p.ell(x+.5,y+.5,1.4,1,0xffd27a,false)
       p.rect(x+1.5,y-5,.5,6,0xffd27a)
       p.rect(x+2,y-5,1.5,1,0xffd27a)
     }
+    // His sigh drifts off, a little cloud that thins out.
+    if (pose.out > .05) {
+      const t = (pose.sigh-1.1)/2.3, x = 98+t*12, y = 31-t*5, r = pose.out*2.2
+      for (const [a,b,k] of [[0,0,1],[3,-1,.7],[-2,1,.6]]) p.ell(x+a,y+b,r*k,r*k*.7,0xb4c4cc,false)
+    }
     if (pose.asleep && z<2) {
       const y = 17-half(z*5)
-      p.rect(105,y,5,1,cream)
-      p.line(109,y,105,y+4,.5,cream)
-      p.rect(105,y+4,5,1,cream)
+      p.rect(105,y,5,1,0xffefd2)
+      p.line(109,y,105,y+4,.5,0xffefd2)
+      p.rect(105,y+4,5,1,0xffefd2)
     }
   })
-  for (let Y=0,i=0;Y<H;Y++) for (let X=0;X<W;X++,i++) {
-    const x = X/S+X0, y = Y/S, cat = p.base[i], c = cat || (fade && boards.base[i])
-    const shadow = y>=86 ? max(0,1-((x-76)/26)**2-((y-93)/4)**2) : 0
-    if (c) rgba[i] = (round(cat ? 255 : 255*fade+85*shadow*(1-fade))<<24) | (c&255)<<16 | (c&65280) | (c>>16&255)
-    else if (shadow) rgba[i] = (round(85*shadow)<<24)|0x281d21
-    else {
-      const edge = max(0,min(1,(14+.4*y-Math.abs(x-80))/10))
-      const alpha = edge*pose.light*(120-y*.85)*max(0,min(1,y/8,(86-y)/10))
-      rgba[i] = alpha < .5 ? 0 : (round(alpha)<<24) | 0x94dcff
-    }
-  }
-  for (let k=0;fade && k<14;k++) {
-    const y = 8+(k*31+time*3)%65, x = 80+(.34*y+5)*sin(k*15+time*.21), i = Math.floor(y*S)*W+Math.floor((x-X0)*S)
-    if (!p.base[i]) rgba[i] = (round(fade*lamp*(130+65*sin(k+time)))<<24)|0xc3efff
-  }
+  compose(rgba, pose, time)
   ctx.putImageData(frame,0,0)
 }
 
