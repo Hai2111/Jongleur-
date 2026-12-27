@@ -20,9 +20,13 @@ const SUNG = -4.6, PLAYED = -3, HOLD = 4, DOZE = 6
 const FORGOTTEN = 600
 function feed({ heard, level = 0, voice, guitar }) {
   if (Number.isFinite(guitar)) gLogit = guitar
+  if (Number.isFinite(voice)) {
+    vLogit = voice
+    judgeTick++
+  }
   if (guitar > PLAYED) gHeard = HOLD
   if (voice > SUNG) vHeard = HOLD
-  if (voice > SUNG || guitar > PLAYED) {
+  if (guitar > PLAYED || (voice > SUNG && !resting())) {
     if (drowsy >= DOZE && !nap) nap = gone ? 30 + Math.random()*90 : 2 + Math.random()*18
     nap = max(0, nap-1) // told once a second
     if (!nap) {
@@ -35,7 +39,7 @@ function feed({ heard, level = 0, voice, guitar }) {
   if (heard) {
     ear.hear(heard)
     if (heard[0] > -75) {
-      const u = ear.usual, kick = heard[3], pluck = heard[4], his = gHeard > 0 || vHeard > 0
+      const u = ear.usual, kick = heard[3], pluck = heard[4], his = gHeard > 0
       boxLoud = boxSil > .3 ? heard[0] : boxLoud + (heard[0] - boxLoud) * .35
       boxSil = 0
       lowBand += (min(1, max(0, ((heard[5] + heard[6]) * .5 - heard[1] + 18) / 16)) - lowBand) * .06
@@ -295,9 +299,11 @@ function live(dt, { idle, asleep, held, voiced }) {
 
 /** When the guitar has the stage to itself: the light gathers on him then. */
 let soloing = 0            // 0..1, eased
+let vLogit = -9, judgeTick = 0, lastTick = 0
 let soloPos = 0, soloOn = false, soloArmed = false
-let soloDur = 0, soloCool = 0, soloDrive = 0
+let soloDur = 0, soloCool = 0, soloWait = 0, soloDrive = 0
 let songAge = 0, idleFor = 0, voiceTime = 0, hadVoice = false
+let leadHits = 0, leadMiss = 0, voiceBack = 0
 let hitRate = 0, baseRate = 0, prevEarStrokes = -1, prevBar = -1
 
 function solo(dt, idle, voiced) {
@@ -310,28 +316,20 @@ function solo(dt, idle, voiced) {
   const barCrossed = prevBar >= 0 && bar > prevBar
   prevBar = bar
 
+  const ticked = judgeTick !== lastTick
+  if (ticked) lastTick = judgeTick
+
   if (idle) {
     idleFor += dt
-    if (soloOn) {
-      soloOn = false
-      soloCool = 20
-    }
-    soloArmed = false
-    soloDrive = 0
-    hitRate = 0
+    if (soloOn) { soloOn = false; soloCool = 8 }
+    soloArmed = false; soloWait = 0; soloDrive = 0; hitRate = 0
+    leadHits = 0; leadMiss = 0; voiceBack = 0
     if (idleFor >= 3) {
-      songAge = 0
-      voiceTime = 0
-      hadVoice = false
-      baseRate = 0
+      songAge = 0; voiceTime = 0; hadVoice = false; baseRate = 0; vLogit = -9
     }
   } else {
     idleFor = 0
     songAge += dt
-    if (voiced) {
-      voiceTime += dt
-      if (voiceTime >= 1.5) hadVoice = true
-    }
 
     const hits = (stroke === 0 ? 0.5 : 0) + Math.min(3, dEar) * 0.5
     hitRate += (hits / dt - hitRate) * Math.min(1, dt / 2.5)
@@ -354,31 +352,58 @@ function solo(dt, idle, voiced) {
     const raw = quietNow ? 0 : Math.max(strong, lively) * 0.8 + Math.min(strong, lively) * 0.2
     soloDrive += (raw - soloDrive) * Math.min(1, dt / 1.2)
 
-    const inst = !hadVoice || sungFor >= 35
-    const startTh = inst ? 0.62 : 0.38
-    const endTh = inst ? 0.34 : 0.20
     const hasGuitar = strings()
+
+    if (ticked) {
+      const vBack = vLogit > -1.5 || vLogit > gLogit
+      if (vLogit > -2 || (vLogit > -3 && vLogit > gLogit)) {
+        voiceTime++
+        if (voiceTime >= 15) hadVoice = true
+      }
+      if (soloOn) {
+        voiceBack = vBack ? voiceBack + 1 : 0
+      } else if (soloCool <= 0) {
+        const lead = hasGuitar && gLogit > -3 && vLogit < -2.5 && gLogit - vLogit >= 1.6
+        if (lead) { leadHits++; leadMiss = 0 }
+        else if (leadHits > 0 && leadMiss === 0 && !vBack) leadMiss = 1
+        else { leadHits = 0; leadMiss = 0 }
+      } else {
+        leadHits = 0; leadMiss = 0
+      }
+    }
+
+    const eligible = hadVoice || songAge >= 40
+    const inst = !hadVoice && (songAge >= 60 || voiceTime < 3)
 
     if (soloOn) {
       soloDur += dt
-      if (voiced || !hasGuitar || soloDur >= 25 || (soloDur >= 6 && soloDrive < endTh)) {
+      const peakEnd = inst && soloDur >= 6 && soloDrive < 0.34
+      if (soloDur >= 60 || (soloDur >= 3 && (voiceBack >= 2 || !hasGuitar || peakEnd))) {
         soloOn = false
-        soloCool = 20
+        soloCool = 8
+        leadHits = 0; leadMiss = 0; voiceBack = 0
       }
     } else {
-      const ready = hasGuitar && playedFor < 1.5 && !voiced && sungFor >= 5 && soloCool <= 0 && songAge >= (hadVoice ? 8 : 14)
-      if (!ready || (soloArmed && soloDrive < startTh * 0.8)) {
+      const need = soloArmed ? 3 : soloDrive >= 0.38 ? 3 : 4
+      const ready = hasGuitar && eligible && soloCool <= 0 && leadHits >= need
+      if (!ready || (inst && soloDrive < (soloArmed ? 0.5 : 0.62))) {
         soloArmed = false
-      } else if (soloDrive >= startTh) {
+        soloWait = 0
+      } else {
         soloArmed = true
       }
 
       if (soloArmed) {
+        soloWait += dt
         const phase = ((beat % 4) + 4) % 4
-        if (!ear.period || phase < 0.25 || phase > 3.85 || barCrossed) {
+        if (!ear.period || phase < 0.25 || phase > 3.85 || barCrossed || soloWait >= 2) {
           soloOn = true
           soloArmed = false
+          soloWait = 0
           soloDur = 0
+          voiceBack = 0
+          leadHits = 0
+          leadMiss = 0
         }
       }
     }
@@ -447,7 +472,7 @@ function amp(dt) {
   if (silent) { lowBand *= Math.exp(-dt / .5); hitPeak = 0 }
   const ref = max(ear.usual ? ear.usual.loud : -55, -55)
   const loud = silent ? 0 : min(1, max(0, (boxLoud - ref + 18) / 24))
-  const his = gHeard > 0 || vHeard > 0
+  const his = gHeard > 0
   const target = his ? min(.6, (drum * .55 + lowBand * .28) * loud) : loud
   box += (target - box) * (1 - Math.exp(-dt / (target > box ? .15 : .6)))
   if (box < .001 && !target) box = 0
@@ -460,7 +485,9 @@ function amp(dt) {
 
 function strings() { return playedFor < HOLD }
 const greeting = () => time < LONG && resting(), slow = () => resting() && !greeting() && box <= .05
-function resting() { return !strength || quiet >= 2 || min(sungFor, playedFor) >= HOLD }
+// Only a guitar keeps him up. Where it is silent for a line or two he sings on.
+const GRACE = 10
+function resting() { return !strength || quiet >= 2 || playedFor >= GRACE }
 function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   time += dt
   quiet += dt
@@ -470,7 +497,7 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   drowsy = resting() ? drowsy + dt : 0
   if (drowsy > FORGOTTEN) gone = true
   stroke += dt
-  const idle = resting(), voiced = stale < .16 && sungFor < HOLD && ear.sings
+  const idle = resting(), voiced = stale < .16 && sungFor < HOLD && ear.sings && soloing < .5 // a crying lead guitar passes for a singer
   const asleep = drowsy >= DOZE
   fade = !idle && quiet < .2 ? min(1,fade+dt) : max(0,fade-dt/2)
   wire(dt, !idle && quiet < .2)

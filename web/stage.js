@@ -516,7 +516,8 @@ function buildOverlays() {
       const t = max(0, min(1, (1 - radius) * 1.85))
       veil[i] = round(140 * t * t * (3 - 2 * t))
       wide[i] = dx / hw
-      exposure[i] = flr(4 * max(0, 1 - wide[i] ** 2) * vFall + dither(X, Y))
+      // Small steps without dots: neither an edge nor freckles may show on his face.
+      exposure[i] = round(16 * max(0, 1 - wide[i] ** 2) * vFall)
       narrow[i] = dx / (18 + 0.065 * sy)
       focus[i] = round(255 * min(1, max(0, (26 - abs(dx)) / 13)) * min(1, max(0, (82 - sy) / 15)))
       const strength = max(0, 1 - narrow[i] ** 2) * fall[Y]
@@ -599,7 +600,8 @@ function bleach(rgba, seen) {
   }
 }
 
-const red = new Uint8Array(7 * 256), green = new Uint8Array(7 * 256), blue = new Uint8Array(7 * 256)
+const BANDS_LIT = 25
+const red = new Uint8Array(BANDS_LIT * 256), green = new Uint8Array(BANDS_LIT * 256), blue = new Uint8Array(BANDS_LIT * 256)
 function prepareLight(fade, lit, solo, asleep) {
   // The lamp already includes the stage fade, except during the greeting.
   const beam = min(1, lit) * (1 - solo)
@@ -610,14 +612,15 @@ function prepareLight(fade, lit, solo, asleep) {
   const sr = round(256 * (solo - .05 * off))
   const sg = round(256 * (solo - .04 * off))
   const sb = round(256 * (solo - .01 * off))
-  for (let band = 0; band <= 6; band++) {
+  for (let step = 0; step < BANDS_LIT; step++) {
+    const band = step / 4
     const warm = beam * band / 6
     const r = rest + .49 * night + .77 * beam + .29 * warm
     const g = rest + .57 * night + .82 * beam + .19 * warm
     const b = rest + .02 * day + .75 * night + .94 * beam - .04 * warm
     const edge = max(0, band - 3) * beam
     for (let v = 0; v < 256; v++) {
-      const j = band * 256 + v
+      const j = step * 256 + v
       red[j] = min(255, v * r + 8 * warm + 3 * edge + (v * sr >> 8) + .5)
       green[j] = min(255, v * g + 5 * warm + 2 * edge + 3 * night + (v * sg >> 8) + .5)
       blue[j] = min(255, v * b + 8 * night + (v * sb >> 8) + .5)
@@ -659,8 +662,8 @@ export function compose(rgba, pose, time) {
           let band = exposure[i]
           if (band && showCone) {
             const above = base[i - W]
-            if (!above || !base[i - W2] || (above !== cat && above === (FILLED | 0x2b2230))) band = min(6, band + 3)
-            else if (!base[i + W] || base[i + W] === (FILLED | 0x2b2230)) band -= 1
+            if (!above || !base[i - W2] || (above !== cat && above === (FILLED | 0x2b2230))) band = min(24, band + 12)
+            else if (!base[i + W] || base[i + W] === (FILLED | 0x2b2230)) band = max(0, band - 4)
           }
           const j = band << 8
           r = red[j + r]

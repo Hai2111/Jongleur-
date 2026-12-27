@@ -30,6 +30,7 @@ const rose = 0xb8656a, brown = 0x5a3638, rust = 0x9a5a40, amber = 0xcf8a4e
 const hide = 0x74473f, tan = 0xa06a52
 const honey = 0xe9b06c, gold = 0xf6d59c
 const navy = 0x33455a, denim = 0x466a7a, blue = 0x6d95a0, sky = 0xb4d0cd
+const straw = 0xdea25c, oak = 0xc07a42, warmth = 0xf2c384, wine = 0x9c4a50
 const sides = [-1, 1]
 
 function fill(x, y, w, h, color) {
@@ -46,34 +47,37 @@ function stroke(x, y, u, v, color) {
 }
 
 function ear(s, flick, gloom, joy) {
-  const x = s*(17-2.5*flick+4*gloom-2*joy), y = 4-1.5*Math.min(1,flick)+4*gloom-1.5*joy
-  const drop = 5*gloom
-  p.poly([[s*5,12],[x-2.5*s,y+1],[x-s,y],[x+.5*s,y+1],[s*(17.5+gloom),12+drop],[s*(18-2*gloom),18+drop]],ink)
-  p.poly([[s*6.5,12],[x-2*s,y+2],[x-s,y+1],[x,y+2],[s*(17+gloom),13+drop],[s*(17-2*gloom),18+drop]],black)
-  p.poly([[s*8.5,12],[x-2*s,y+3.5],[x-s,y+3.5],[s*(16+gloom),14+drop],[s*16,17+drop]],rose)
-  p.poly([[s*10,12],[x-2.5*s,y+5],[s*14.5,14+drop]],pink)
+  const x = s*(15.2-2*flick+5*gloom-1.2*joy), y = 3.6-1.5*Math.min(1,flick)+4*gloom-1.2*joy, drop = 4*gloom
+  p.poly([[s*4.5,11],[s*9,7.2+drop*.5],[x-.4*s,y],[x+.2*s,y],[s*16.2,7+drop*.5],[s*17,11.5+drop],[s*17.6,18],[s*12,20]],ink)
+  p.poly([[s*6,11],[s*9.5,8+drop*.5],[x-.4*s,y+1.4],[x,y+1.4],[s*15.6,7.5+drop*.5],[s*16.3,12+drop],[s*16.8,18],[s*12,19]],black)
+  p.poly([[s*10,10.5+drop*.4],[x-s*.8,y+3.2],[x,y+3.5],[s*15.4,12+drop],[s*15.4,16]],rose)
+  p.poly([[s*11.5,11+drop*.4],[x-s*.9,y+5],[s*14.4,12.5+drop],[s*14.2,15]],pink)
+  for (const k of [0,1]) stroke(s*(11.3+k*1.2),12+drop*.4-k,s*(12.6+k*.9),y+7.5-k,cream)
 }
 
 function curtain(s, swing, gloom) {
   const poly = (pts,c) => p.poly(pts.map(([x,y]) => [turned(x,3),y]),c), stroke = (x,y,u,v,c) => p.line(turned(x,3),y,turned(u,3),v,.25,c)
   // Parted in the middle, it sweeps off the brow and falls to either side, the longest lock at the cheek.
   const a = s<0 ? 0 : -1
-  poly([[0,8.5],[s*9,8.2],[s*14,10.5],[s*17,14.5],[s*18,19],[s*18+swing*.6,22.5],
+  poly([[0,7],[s*4,7.1],[s*8,8],[s*12,10],[s*15,12.8],[s*17,16.2],[s*17.8,19.5],[s*18+swing*.6,22.5],
     [s*17+swing*.8,26+a],[s*15,19],[s*13+swing*.7,22.5+a],[s*11.5,16.5],
     [s*8.5+swing*.5,19+a],[s*6,14.5],[s*3.5+swing*.3,15+a],[0,10]],black)
-  poly([[s*2,10],[s*6,9.7],[s*10.5,10.8],[s*14.5,14],[s*16,18],[s*12,14],[s*7,11.8]],slate)
+  poly([[s*1.5,8.6],[s*5,8.6],[s*9.5,10],[s*13.5,12.8],[s*16,17.5],[s*12,14],[s*7,11]],slate)
   // Strands run with the fall of each lock.
   stroke(s*2,10.8,s*5,13,slate)
   stroke(s*6,12.5,s*8.5,17,slate)
   stroke(s*11,14.5,s*13,20.5,slate)
   stroke(s*16,18,s*16.8+swing*.7,23.5,slate)
-  stroke(s*4,10,s*7,10.3,shine)
-  stroke(s*8.5,11,s*11.5,12.8,shine)
+  stroke(s*3.5,9,s*7,9.8,shine)
+  stroke(s*8.5,10.6,s*11.5,12.3,shine)
   if (s>0) {
-    stroke(0,8.5,-.5,11.5,ink)
-    stroke(-2+swing*.3,6+2*gloom,.5,8.5,black)
-    stroke(-1.5+swing*.3,6+2*gloom,1,8.5,black)
-    stroke(3+swing*.4,6.5+1.5*gloom,1,8.5,black)
+    stroke(0,7.5,-.5,10.5,ink)
+    // Two hairs that never lie down.
+    const up = 4.4+2*gloom
+    stroke(0,7,-1.2+swing*.2,5.6+gloom,black)
+    stroke(-1.2+swing*.2,5.6+gloom,-3+swing*.4,up+.6,black)
+    stroke(.5,7,1.2+swing*.2,5.4+gloom,black)
+    stroke(1.2+swing*.2,5.4+gloom,2.6+swing*.5,up,black)
   }
 }
 
@@ -82,9 +86,9 @@ function eye(s, pose, time) {
   const x = turned(s*7,3.5), low = 26
   const h = half(pose.lids*(6.5-1.6*gloom+1.7*joy+1.4*plead)), top = low-h
   const pupil = x+half(Math.max(-1.5,Math.min(1.5,1.2*pose.look+yaw))), arch = Math.max(0,pose.brow)
-  const inner = 18-1.5*arch-1.5*gloom-.5*plead-joy, outer = 17.5+1.5*gloom-plead-joy
-  p.line(x-(2+gloom+plead)*s,inner,x+s,outer,.5,brown)
-  stroke(x+s,outer,x+2.5*s,outer+.5,brown)
+  const inner = 19.4-1.6*arch-gloom-.5*plead-joy, outer = 19.6+gloom-plead-joy
+  for (const o of [0,.5]) stroke(x-2*s,inner+o,x+s,outer-.6+o,brown)
+  stroke(x+s,outer-.6,x+2.5*s,outer,brown)
   if (h > 0) {
     fill(x,top+h/2,s*yaw > .4 ? 3 : 3.5,h/2,white)
     // Clip the iris under the lid so it stays round through a blink.
@@ -103,9 +107,18 @@ function eye(s, pose, time) {
   }
   // The upper lid, turned down a little at both ends; shut, it hangs as a soft arc.
   const bend = !h ? -1.5 : pose.bored ? 0 : 1, w = s*yaw > .4 ? 3 : 3.5     // the far eye looks narrower
-  p.line(x-1.5,top,x+1.5,top,.5,ink)
-  p.line(x-w,top+bend,x-1.5,top,.5,ink)
-  p.line(x+1.5,top,x+w,top+bend,.5,ink)
+  if (h) {
+    p.line(x-1.5,top,x+1.5,top,.5,ink)
+    p.line(x-w,top+bend,x-1.5,top,.5,ink)
+    p.line(x+1.5,top,x+w,top+bend,.5,ink)
+  } else {
+    stroke(x-1.5,top,x+1.5,top,ink)
+    stroke(x-1.5,top+.5,x+1.5,top+.5,ink)
+    for (const k of [-1,1]) {
+      stroke(x+k*1.5,top,x+k*3,top-.5,ink)
+      stroke(x+k*3,top-.5,x+k*w,top-1.5,ink)
+    }
+  }
 }
 
 // The size of each mouth wide open, as half width and half height: tall for a, broad for e and i, round for o, small for u.
@@ -136,18 +149,24 @@ function face(pose, time) {
   const { gloom = 0, joy = 0 } = pose
   p.at(-yaw,0,()=>{ for (const s of sides) ear(s*SLIM,pose.ears[s<0 ? 0 : 1],gloom,joy) })
   // A round skull with soft cheeks: outline, shade below and to the right, light fur.
-  fill(0,22,17,13.2,ink)
+  fill(0,21.2,17,14.6,ink)
   for (const s of sides) fill(s*8,26,9.1,8,ink)
-  fill(0,22,16.5,12.7,sand)
+  fill(0,21.4,16.5,14,sand)
   for (const s of sides) fill(s*8,26,8.6,7.5,sand)
   fill(-.5,21.5,16,12.2,cream)
   for (const s of sides) fill(s*8-.5,25.5,8.1,6.8,cream)
+  // Two small tufts at each cheek.
+  for (const s of sides) {
+    p.poly([[s*15,26.5],[s*18.4,29],[s*15.5,29.5],[s*17,32],[s*12,32]],ink)
+    p.poly([[s*14.5,27],[s*17.3,28.8],[s*14.5,29.5],[s*15.8,31.3],[s*11.5,31.5]],s<0 ? cream : sand)
+  }
   for (const s of sides) curtain(s*SLIM,pose.hair*(1-.65*gloom),gloom)
   p.at(0,-2*(pose.chin ?? 0),()=>{
     for (const s of sides) {
       eye(s*SLIM,pose,time)
       const x = turned(s*11.5,3)
-      fill(x,28,2+.5*pose.soul+.5*joy,1+.5*joy,pink)
+      fill(x,28,2.5+.5*pose.soul+.5*joy,1.3+.5*joy,0xf5cdb4)
+      fill(x,28,1.6+.5*pose.soul+.5*joy,.8+.5*joy,pink)
       if (joy>.1) fill(x,28,2*joy,joy,0xf18683)
       stroke(x+s,27,s*23+yaw*1.5,25.5,white)
       stroke(x+s,29,s*22+yaw*1.5,30.5,white)
@@ -180,13 +199,13 @@ function scarf(pose) {
   for (let j=0;j<6;j++) {
     const x = 10+j*.6+pose.scarf*(j/5)**2, y = 38+2*j
     p.rect(x-3.5,y,7,2.5,ink)
-    for (let i=0;i<3;i++) p.rect(x-3+i*2,y,2,2,(i+j)%2 ? white : black)
-    if (j===5) for (let i=-2;i<=2;i++) p.rect(x+i,50,.5,1.5,white)
+    for (let i=0;i<3;i++) p.rect(x-3+i*2,y,2,2,(i+j)%2 ? (i===2 ? 0xcfc4bd : white) : i===0 ? slate : black)
+    if (j===5) for (let i=-2;i<=2;i++) p.rect(x+i,50,.5,i%2 ? 1 : 1.5,i%2 ? slate : white)
   }
   for (let i=-6;i<6;i++) {
     const x = i*2, y = 35-half((i+.5)**2*.08)+half((pose.gloom || 0)*(3-.08*(i+.5)**2))
     p.rect(x,y-.5,2,7,ink)
-    for (let j=0;j<3;j++) p.rect(x,y+j*2,2,2,(i+j)&1 ? black : j===2 ? sky : white)
+    for (let j=0;j<3;j++) p.rect(x,y+j*2,2,2,(i+j)&1 ? (j===1 ? slate : black) : j===2 ? sky : j===0 ? 0xcfc4bd : white)
   }
   oval(10,38,3.5,3,black)
   p.rect(7.5,36,2.5,2.5,white)
@@ -265,12 +284,21 @@ function leg(s, { x: swing, y: lift, turn, knee }, waist) {
 
 function shoe(s, x, y, angle) {
   p.at(half(x),half(y),()=>p.tilt(0,-2.5,angle,()=>{
+    // A striped sock shows above the shoe.
+    p.rect(-4,-6,8,4,ink)
+    for (let i=0;i<3;i++) {
+      p.rect(-3.5,-5.5+i,7,1,i%2 ? wine : cream)
+      p.rect(2,-5.5+i,1.5,1,i%2 ? 0x7c3a42 : sand)
+    }
     oval(s*2,0,7,3.5,brown)
     fill(s*2,-.5,6.5,2.5,hide)
-    fill(s*5,-.5,3,1.5,tan)
+    fill(s*4.8,-.4,3.2,1.9,tan)
+    fill(s*5.6,-1,1.6,.7,0xc08a6a)
+    stroke(s*2.4,-2,s*1.8,1,brown)
     p.rect(s*2-6,1,12,1.5,cream)
     p.rect(s*2-5,2.5,10,.5,sand)
-    for (let i=0;i<=2;i+=2) stroke(s*i,-2.5,s*(i-.5),-1,cream)
+    for (let i=-4;i<=5;i+=1.5) p.rect(s*2+i,1.5,.5,.5,sand)
+    for (let i=0;i<=2;i++) stroke(s*(i*1.2-.6),-2.5+i*.25,s*(i*1.2-1),-1.2+i*.25,cream)
   }))
 }
 
@@ -290,7 +318,7 @@ function tail(swing, gloom, joy, time) {
   }
   for (let layer=0;layer<3;layer++) {
     for (let i=0;i<=96;i++) {
-      const r=2.5-i/90, tip=i>=84
+      const r=2.6-1.3*(i/96)**2, tip=i>=80
       if (layer===0) fill(tailX[i],tailY[i],r+.5,r+.5,ink)
       else if (layer===1) fill(tailX[i],tailY[i],r,r,tip ? sand : black)
       else fill(tailX[i],tailY[i]-.5,r*.45,r*.45,tip ? cream : slate)
@@ -310,32 +338,53 @@ function soundboard() {
     p.rect(x,-r-.5,.5,2*r+3.5,ink)
     if (!i || i===76) continue
     p.rect(x,-r,.5,2*r+2,rust)
+    p.rect(x,r+.5,.5,.5,0x7c4534)
     p.rect(x,-r,.5,2*r,gold)
-    if (i>1 && i<75) {
-      p.rect(x,-r+1,.5,2*r-2,amber)
-      p.rect(x,-r+1,.5,2*r-4,honey)
-    }
+    if (i<2 || i>74) continue
+    // The burst: each ring lies a little further in, and the ends of the body are rings too.
+    const end = Math.min(i-1,75-i)/2
+    p.rect(x,-r+.5,.5,2*r-1,oak)
+    if (end>1) p.rect(x,-r+1.5,.5,Math.max(.5,2*r-3),amber)
+    if (end>2.5) p.rect(x,-r+2.5,.5,Math.max(.5,2*r-5.5),straw)
+    if (end>4.5) p.rect(x,-r+3.5,.5,Math.max(.5,2*r-8.5),honey)
   }
-  p.poly([[-7,5],[0,2],[6,2],[4,5],[1,7],[-4,7.5]],brown)
-  fill(-5,0,5.5,5.5,rust)
-  fill(-5,0,5,5,gold)
-  fill(-5,0,4.5,4.5,brown)
+  // Grain: a few long fibres of the spruce, never quite straight.
+  for (const [x,y,l] of [[-23,-4.5,9],[-25,-1.5,6],[-24,2,8],[-15,4.5,7],[-22,5.5,5],[-13,-6,5],[1,-5.5,5],[2,-3.5,4]]) {
+    stroke(x,y,x+l*.55,y,straw)
+    stroke(x+l*.55,y+.5,x+l,y+.5,straw)
+  }
+  // Gloss where the lamp catches the lower bout.
+  stroke(-25,-5.5,-22.5,-8,warmth)
+  stroke(-24,-5.5,-21.5,-8,warmth)
+  stroke(-20.5,-8.5,-19,-9,warmth)
+  p.poly([[-7,5],[0,2],[6,2],[4,5],[1,7],[-4,7.5]],0x4a2c30)
+  stroke(-3,6.5,3.5,4,0x7a4640)
+  // The rosette: brown, gold, a ring of small tiles, gold.
+  fill(-5,0,6,6,rust)
+  fill(-5,0,5.5,5.5,gold)
+  fill(-5,0,5,5,brown)
+  for (let a=0;a<12;a++) p.rect(-5+half(4.6*Math.cos(a*Math.PI/6)),half(4.6*Math.sin(a*Math.PI/6)),.5,.5,a%2 ? gold : blue)
   fill(-5,0,4,4,black)
-  p.rect(-20,-5,3,10,brown)
-  p.rect(-18.5,-3,.5,6,white)
+  fill(-4.5,.7,3,2.8,0x1c1722)
+  p.rect(-20,-4,2.5,8,brown)
+  p.rect(-20,-4,.5,8,0x7a4640)
 }
 
 function neck() {
   p.rect(0,-2.5,45,5.5,ink)
   p.rect(0,-2,45,4,brown)
-  for (let x=2;x<44;x+=2+x*.075) p.rect(x,-2,.5,4,amber)
+  for (let x=2;x<44;x+=2+x*.075) p.rect(x,-2,.5,4,0x8c5c44)
+  // Inlays, and a lighter edge along the neck.
+  for (const x of [15,23,33]) p.rect(x,0,.5,.5,cream)
+  p.rect(0,-2,45,.5,0x7a4c44)
   p.poly([[44,-2],[53,-4],[56,-3],[56,3.5],[53,4],[44,2.5]],ink)
-  p.poly([[44,-1.5],[53,-3],[55,-2.5],[55,2.5],[53,3],[44,2]],rust)
+  p.poly([[44,-1.5],[53,-3],[55,-2.5],[55,2.5],[53,3],[44,2]],0x7c4636)
+  p.poly([[46,-1.2],[53,-2.4],[54,-2],[54,0],[46,0]],rust)
   p.rect(44,-2,1,4.5,white)
   for (let x=47;x<=53;x+=3) for (const s of sides) {
     stroke(x,s*1.5,x,s*4,ink)
     oval(x,s*4,1,.5,gold)
-    fill(x,s*1.5,.5,.5,white)
+    p.rect(x,s*1.5,.5,.5,gold)
   }
 }
 
@@ -345,7 +394,7 @@ function strings(pose, time) {
   for (let i=-1;i<=1;i++) {
     const y = i*1.5, mid = y+(pose.downstroke || i>=0 ? wave : 0)
     stroke(-19,y,-1,mid,white)
-    stroke(-1,mid,44,i,gold)
+    stroke(-1,mid,44,i,0xcda878)
   }
 }
 
@@ -354,6 +403,8 @@ function cuff(x, y, a, b, w) {
   band(-1.5,2.5,4,ink)
   band(-1,2,3.5,sky)
   band(1.5,2,3.5,blue)
+  band(-1,-.5,3.5,white)
+  p.rect(x+a*(w+.5)+b*1.5,y+b*(w+.5)-a*1.5,.5,.5,navy)
 }
 
 /** A round soft paw. */
@@ -367,7 +418,6 @@ function fretHand(pose, x) {
   const free = pose.change
   if (free>.3) for (const k of [-1,1]) oval(x+k*2,-2.4-free,1.4,1.5,cream)
   paw(x,1+free,4)
-  for (const d of [-1.2,1.2]) stroke(x+d,-2.2+free,x+d,-.8+free,sand)
 }
 
 function fretArm(pose, lean, top, shift, angle) {
@@ -415,6 +465,8 @@ function strum(pose, lean, top, angle) {
   const u = -5+(along+angle*s)*scale, v = 55+(s-angle*along)*scale
   const dx = u-x, dy = v-y-.26*s, d = Math.hypot(dx,dy), a = dx/d, b = dy/d
   const wx = u-5*a, wy = v-5*b-.26*s
+  p.poly([[-16+lean,top],[-8.5+lean,top+1],[-7.5+lean*.5,y+.5],[-10,y+3],[-17,y+2]],ink)
+  p.poly([[-16+lean,top],[-9+lean,top+1],[-8+lean*.5,y],[-10.5,y+3],[-17,y+2]],denim)
   sleeve(-1,lean,top,x,y,wx,wy)
   stroke(-16+lean,top-2,x-1.5,y-3,sky)
   stroke(x-1,y-2,x+1.5,y-.5,denim)
