@@ -56,7 +56,7 @@ class Buddy : Form
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         web.WebResourceRequested += (s, e) => { if (!e.Request.Uri.StartsWith(Page, StringComparison.Ordinal)) e.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", ""); };
         web.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(Page, StringComparison.Ordinal)) e.Cancel = true; };
-        web.WebMessageReceived += (s, e) => { string word = e.TryGetWebMessageAsString(); if (word.Length == 2805 && word.StartsWith("mask:")) mask = word.Substring(5); };
+        web.WebMessageReceived += (s, e) => { string word = e.TryGetWebMessageAsString(); if (word == "bye") { Close(); return; } if (word.Length == 2805 && word.StartsWith("mask:")) mask = word.Substring(5); };
         web.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Fail(new Exception("The browser inside has stopped: " + e.Reason)); else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) web.Reload(); };
         web.NavigationCompleted += (s, e) =>
         {

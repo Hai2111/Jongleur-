@@ -1,4 +1,4 @@
-import { p as canvas, half, W, H, X0, S } from './sheet.js'
+import { p as canvas, half, W, H, X0, S, CENTER } from './sheet.js'
 import { Pixels } from './pixels.js'
 
 let p = canvas
@@ -9,7 +9,7 @@ const turned = (x, far) => half(x+yaw*far*(1-(x/19)**2))
 // Cache opaque runs only, so the stool still shows through the gaps.
 function sprite(draw) {
   p = new Pixels()
-  p.grow(X0*S,0,S,()=>p.at(76,0,draw))
+  p.grow(X0*S,0,S,()=>p.at(CENTER,0,draw))
   const runs = []
   for (let i=0;i<W*H;) {
     if (!p.base[i]) { i++; continue }
@@ -45,15 +45,16 @@ function stroke(x, y, u, v, color) {
   p.line(x, y, u, v, .25, color)
 }
 
-function ear(s, flick) {
-  const x = s*(17-2.5*flick), y = 4-1.5*Math.min(1,flick)
-  p.poly([[s*5,12],[x-2.5*s,y+1],[x-s,y],[x+.5*s,y+1],[s*17.5,12],[s*18,18]],ink)
-  p.poly([[s*6.5,12],[x-2*s,y+2],[x-s,y+1],[x,y+2],[s*17,13],[s*17,18]],black)
-  p.poly([[s*8.5,12],[x-2*s,y+3.5],[x-s,y+3.5],[s*16,14],[s*16,17]],rose)
-  p.poly([[s*10,12],[x-2.5*s,y+5],[s*14.5,14]],pink)
+function ear(s, flick, gloom, joy) {
+  const x = s*(17-2.5*flick+4*gloom-2*joy), y = 4-1.5*Math.min(1,flick)+4*gloom-1.5*joy
+  const drop = 5*gloom
+  p.poly([[s*5,12],[x-2.5*s,y+1],[x-s,y],[x+.5*s,y+1],[s*(17.5+gloom),12+drop],[s*(18-2*gloom),18+drop]],ink)
+  p.poly([[s*6.5,12],[x-2*s,y+2],[x-s,y+1],[x,y+2],[s*(17+gloom),13+drop],[s*(17-2*gloom),18+drop]],black)
+  p.poly([[s*8.5,12],[x-2*s,y+3.5],[x-s,y+3.5],[s*(16+gloom),14+drop],[s*16,17+drop]],rose)
+  p.poly([[s*10,12],[x-2.5*s,y+5],[s*14.5,14+drop]],pink)
 }
 
-function curtain(s, swing) {
+function curtain(s, swing, gloom) {
   const poly = (pts,c) => p.poly(pts.map(([x,y]) => [turned(x,3),y]),c), stroke = (x,y,u,v,c) => p.line(turned(x,3),y,turned(u,3),v,.25,c)
   // Parted in the middle, it sweeps off the brow and falls to either side, the longest lock at the cheek.
   const a = s<0 ? 0 : -1
@@ -70,27 +71,35 @@ function curtain(s, swing) {
   stroke(s*8.5,11,s*11.5,12.8,shine)
   if (s>0) {
     stroke(0,8.5,-.5,11.5,ink)
-    stroke(-2+swing*.3,6,.5,8.5,black)
-    stroke(-1.5+swing*.3,6,1,8.5,black)
-    stroke(3+swing*.4,6.5,1,8.5,black)
+    stroke(-2+swing*.3,6+2*gloom,.5,8.5,black)
+    stroke(-1.5+swing*.3,6+2*gloom,1,8.5,black)
+    stroke(3+swing*.4,6.5+1.5*gloom,1,8.5,black)
   }
 }
 
-function eye(s, pose) {
-  const x = turned(s*7,3.5), h = half(6.5*pose.lids), low = 26, top = low-h
+function eye(s, pose, time) {
+  const { gloom = 0, joy = 0, plead = 0 } = pose
+  const x = turned(s*7,3.5), low = 26
+  const h = half(pose.lids*(6.5-1.6*gloom+1.7*joy+1.4*plead)), top = low-h
   const pupil = x+half(Math.max(-1.5,Math.min(1.5,1.2*pose.look+yaw))), arch = Math.max(0,pose.brow)
-  p.line(x-2*s,18-1.5*arch,x+s,17.5,.5,brown)
-  stroke(x+s,17.5,x+2.5*s,18,brown)
+  const inner = 18-1.5*arch-1.5*gloom-.5*plead-joy, outer = 17.5+1.5*gloom-plead-joy
+  p.line(x-(2+gloom+plead)*s,inner,x+s,outer,.5,brown)
+  stroke(x+s,outer,x+2.5*s,outer+.5,brown)
   if (h > 0) {
     fill(x,top+h/2,s*yaw > .4 ? 3 : 3.5,h/2,white)
     // Clip the iris under the lid so it stays round through a blink.
     for (let y=0;y<h;y+=.5) {
-      const w = half(Math.sqrt(Math.max(0,7.5-(y-2.7)**2)))
-      p.rect(pupil-w,low-.5-y,2*w+.5,.5,y<1 ? gold : y<2.5 ? amber : rust)
-      if (y>=1) p.rect(pupil-1,low-.5-y,2.5,.5,black)
+      const w = half(Math.sqrt(Math.max(0,7.5+4.5*plead-(y-2.7-.7*plead)**2)))
+      p.rect(pupil-w,low-.5-y,2*w+.5,.5,y<1 ? gold : y<1+joy ? honey : y<2.5+joy ? amber : rust)
+      if (y>=1) p.rect(pupil-1-plead,low-.5-y,2.5+2*plead,.5,black)
     }
-    if (h>=2) p.rect(pupil-1,top+.5,1,1,white)
+    if (h>=2) p.rect(pupil-1-plead,top+.5+plead,1+plead,Math.min(h-1,1+plead),white)
     stroke(x-1.5,low+.5,x+1.5,low+.5,sand)
+    if (plead>.15 && h>=3) {
+      p.rect(pupil+1,low-2.5,plead,plead,white)
+      const y = low-.5+half(.35*plead*Math.sin(time*19))
+      stroke(x-2*plead,y,x+2*plead,y,white)
+    }
   }
   // The upper lid, turned down a little at both ends; shut, it hangs as a soft arc.
   const bend = !h ? -1.5 : pose.bored ? 0 : 1, w = s*yaw > .4 ? 3 : 3.5     // the far eye looks narrower
@@ -101,7 +110,7 @@ function eye(s, pose) {
 
 // The size of each mouth wide open, as half width and half height: tall for a, broad for e and i, round for o, small for u.
 const VOWELS = { a: [4,3.4], e: [5,2.2], i: [5,1.6], o: [3,3.2], u: [1.9,2], m: [0,0] }
-function muzzle({ mouth, yawn, smile, say = 'a' }) {
+function muzzle({ mouth, yawn, smile, say = 'a', gloom = 0, joy = 0 }) {
   const open = say==='m' && !yawn ? 0 : Math.max(yawn,mouth)
   for (const s of sides) fill(s*2,28.5,3+open,2.5+open,white)
   if (open>.05) {
@@ -114,8 +123,8 @@ function muzzle({ mouth, yawn, smile, say = 'a' }) {
   } else {
     for (const s of sides) {
       stroke(0,28,s,29,brown)
-      stroke(s,29,s*2.5,29,brown)
-      stroke(s*2.5,29,s*3.5,28.5-smile,brown)
+      stroke(s,29,s*2.5,29+.5*gloom,brown)
+      stroke(s*2.5,29+.5*gloom,s*3.5,28.5-smile*(1-gloom-joy)+2*gloom-.75*joy,brown)
     }
   }
   p.poly([[-1.5,26],[1.5,26],[0,28]],rose)
@@ -123,8 +132,9 @@ function muzzle({ mouth, yawn, smile, say = 'a' }) {
 }
 
 const SLIM = .95
-function face(pose) {
-  p.at(-yaw,0,()=>{ for (const s of sides) ear(s*SLIM,pose.ears[s<0 ? 0 : 1]) })
+function face(pose, time) {
+  const { gloom = 0, joy = 0 } = pose
+  p.at(-yaw,0,()=>{ for (const s of sides) ear(s*SLIM,pose.ears[s<0 ? 0 : 1],gloom,joy) })
   // A round skull with soft cheeks: outline, shade below and to the right, light fur.
   fill(0,22,17,13.2,ink)
   for (const s of sides) fill(s*8,26,9.1,8,ink)
@@ -132,12 +142,13 @@ function face(pose) {
   for (const s of sides) fill(s*8,26,8.6,7.5,sand)
   fill(-.5,21.5,16,12.2,cream)
   for (const s of sides) fill(s*8-.5,25.5,8.1,6.8,cream)
-  for (const s of sides) curtain(s*SLIM,pose.hair)
+  for (const s of sides) curtain(s*SLIM,pose.hair*(1-.65*gloom),gloom)
   p.at(0,-2*(pose.chin ?? 0),()=>{
     for (const s of sides) {
-      eye(s*SLIM,pose)
+      eye(s*SLIM,pose,time)
       const x = turned(s*11.5,3)
-      fill(x,28,2+.5*pose.soul,1,pink)
+      fill(x,28,2+.5*pose.soul+.5*joy,1+.5*joy,pink)
+      if (joy>.1) fill(x,28,2*joy,joy,0xf18683)
       stroke(x+s,27,s*23+yaw*1.5,25.5,white)
       stroke(x+s,29,s*22+yaw*1.5,30.5,white)
     }
@@ -173,7 +184,7 @@ function scarf(pose) {
     if (j===5) for (let i=-2;i<=2;i++) p.rect(x+i,50,.5,1.5,white)
   }
   for (let i=-6;i<6;i++) {
-    const x = i*2, y = 35-half((i+.5)**2*.08)
+    const x = i*2, y = 35-half((i+.5)**2*.08)+half((pose.gloom || 0)*(3-.08*(i+.5)**2))
     p.rect(x,y-.5,2,7,ink)
     for (let j=0;j<3;j++) p.rect(x,y+j*2,2,2,(i+j)&1 ? black : j===2 ? sky : white)
   }
@@ -183,9 +194,9 @@ function scarf(pose) {
 }
 
 function shirt() {
-  p.poly([[-16,54],[-17,43],[-14,39],[-7,36],[7,36],[15,39],[18,45],[16,59],[-14,60]],ink)
-  p.poly([[-15,54],[-16,43],[-13,39.5],[-7,37],[7,37],[14,39.5],[17,45],[15,58],[-14,59]],denim)
-  p.poly([[-15,45],[-13,40],[0,37],[13,40],[10,48],[0,53]],blue)
+  p.poly([[-15,59],[-16,43],[-15,38],[-8,35],[8,35],[15,38],[16,43],[15,59],[0,61]],ink)
+  p.poly([[-14.5,58.5],[-15,43],[-13,39],[-7,37],[7,37],[13,39],[15,43],[14.5,58.5],[0,60]],denim)
+  p.poly([[-15,45],[-15,38.5],[-8,35.5],[8,35.5],[15,38.5],[15,45],[10,48],[0,53]],blue)
   for (const s of sides) {
     p.poly([[0,41],[s*10,37],[s*8,45],[s*4,43],[0,47]],navy)
     p.poly([[s,41],[s*9,38],[s*7.5,44],[s*4,42]],sky)
@@ -194,24 +205,66 @@ function shirt() {
   p.rect(1,47,1,1,white)
 }
 
-function leg(s, { x: swing, y: lift, turn, knee }) {
-  const kx = s*12+swing*.25+yaw*2.5, ky = 64-knee, x = s*10+swing+yaw*1.5, y = (s<0 ? 75 : 79)+lift
-  p.line(s*6,62,kx,ky,6.3,ink)
-  p.line(kx,ky,x,y,4.8,ink)
-  p.line(s*6,62,kx,ky,5.8,slate)
-  p.line(kx,ky,x,y,4.3,slate)
-  p.line(kx-2.5,ky+1,x-2.5,y-1,.75,shine)
-  p.rect(x-4.5,y-1,9,2,navy)
-  stroke(x-4,y-1,x+4,y-1,shine)
-  if (s>0) {
-    p.rect(kx-3,ky+3,5,4,navy)
-    for (let i=-3;i<2;i+=2) p.rect(kx+i,ky+3,1,.5,blue)
+const hips = sprite(()=>{
+  oval(0,60,15.5,6,black)
+  for (const s of sides) {
+    fill(s*7.5,60,7.5,5,slate)
+    stroke(s*2,60,s*5,62,black)
+    stroke(s*4,60,s*6.5,61,shine)
   }
+})
+
+const knees = sides.map(s=>sprite(()=>{
+  fill(0,64,5.7,5.4,slate)
+  p.poly([[-5,63.5],[-4.5,61.5],[-2,60],[1,60],[3,61.5],[0,61],[-3,62]],shine)
+  p.poly([[-2.5,67.5],[.5,67.5],[4.5,65.5],[3.5,67.5],[1,69]],black)
+  stroke(-s*5.5,64,-s*3.5,65,black)
+  stroke(-s*5,65.5,-s*4,66,black)
+  if (s>0) {
+    p.poly([[-2.5,62.5],[0,62],[2.5,62.5],[2.5,66],[0,66.5],[-2.5,66]],navy)
+    for (let i=-1;i<=1;i++) {
+      p.rect(i*2-.5,62+Math.abs(i)*.5,1,.5,blue)
+      p.rect(i*2-.5,66-Math.abs(i)*.5,1,.5,denim)
+    }
+  }
+}))
+
+const filled = 1<<24
+// Shift each row of the trouser leg about the knee, keeping the hem over the shoe.
+function shin(kx, ky, dx, y) {
+  const height = S*(y-ky), center = S*(p.ox-X0+kx+ky*W)
+  for (let i=0;i<=height+S;i++) {
+    const t = i/height, c = center+i*W+Math.round(S*dx*t)
+    const r = Math.round(S*(5.3-1.9*t))+(i>=height-1 ? 1 : 0)
+    p.base[c-r-1] = p.base[c+r+1] = ink|filled
+    p.base.fill(slate|filled,c-r,c+r-2)
+    p.base.fill(black|filled,c+r-2,c+r+1)
+    if (i>8 && i<height-2) p.base.fill(shine|filled,c-r+1,c-r+3)
+  }
+}
+
+function leg(s, { x: swing, y: lift, turn, knee }, waist) {
+  const kx = half(s*12+2.5*yaw+.08*swing), ky = half(64-knee)
+  const x = half(s*10+1.5*yaw+swing), dx = x-kx
+  // The swing already lifts the ankle along an arc. Only add the remaining vertical motion.
+  const length = s<0 ? 12 : 15
+  const drop = Math.sqrt(Math.max(0,length*length+4-dx*dx))
+  const y = ky+Math.max(1,half(drop+.3*(lift+knee+Math.abs(swing)*.25)))
+  const hip = waist+s*6
+  p.line(hip,61,kx,ky,6.2,ink)
+  p.line(hip,61,kx,ky,5.7,slate)
+  stroke(hip-s*2,61,hip+s,62.5,black)
+  stroke(hip-s,60,hip+s*2,61,shine)
+
+  shin(kx,ky,dx,y)
+  stroke(x-3,y-2,x+1,y-1,black)
+  stroke(x-3.5,y-1,x-1,y-.5,shine)
+  knees[s<0 ? 0 : 1](kx,ky-64)
   shoe(s,x,y+3,-s*turn)
 }
 
 function shoe(s, x, y, angle) {
-  p.at(half(x),half(y),()=>p.tilt(-s*3,2,angle,()=>{
+  p.at(half(x),half(y),()=>p.tilt(0,-2.5,angle,()=>{
     oval(s*2,0,7,3.5,brown)
     fill(s*2,-.5,6.5,2.5,hide)
     fill(s*5,-.5,3,1.5,tan)
@@ -223,7 +276,9 @@ function shoe(s, x, y, angle) {
 
 const seatTop = 61*S*W, seat = new Uint32Array(15*S*W)
 const tailX = new Float32Array(97), tailY = new Float32Array(97)
-function tail(swing) {
+function tail(swing, gloom, joy, time) {
+  swing *= 1-.85*gloom
+  const tipY = 69-Math.abs(swing)+15*gloom-joy*(3+2*Math.sin(time*5))
   // Save the stool edge where the tail slips behind it.
   seat.set(p.base.subarray(seatTop,seatTop+seat.length))
   // Sample the bend once, then paint the outline, fur and highlight.
@@ -231,7 +286,7 @@ function tail(swing) {
     // One bent line: out from under the seat, down, and up again at the tip.
     const t=i/96, u=1-t, a=u**3, b=3*u*u*t, c=3*u*t*t, d=t**3
     tailX[i]=14*a+27*b+22*c+(31+swing*2)*d+swing*3*t
-    tailY[i]=64*a+62*b+85*c+(69-Math.abs(swing))*d
+    tailY[i]=64*a+62*b+85*c+tipY*d
   }
   for (let layer=0;layer<3;layer++) {
     for (let i=0;i<=96;i++) {
@@ -294,19 +349,7 @@ function strings(pose, time) {
   }
 }
 
-/** A limb that tapers from one joint to the next: outline, shade, and light on its upper side. */
-function limb(x, y, r, u, v, q, shade, light, shine) {
-  const n = Math.ceil(Math.hypot(u-x,v-y)*1.4)
-  for (const [grow,dy,c] of [[.5,0,ink],[0,0,shade],[-1,-.8,light]])
-    for (let i=0;i<=n;i++) { const t = i/n; fill(x+(u-x)*t,y+(v-y)*t+dy,(r+(q-r)*t)+grow,(r+(q-r)*t)+grow,c) }
-  if (shine) stroke(x+(u-x)*.15-.5,y+(v-y)*.15-r*.75,x+(u-x)*.75-.5,y+(v-y)*.75-q*.75,shine)
-}
-
-/** A long sleeve from the elbow to the wrist, closed by a cuff the paw comes out of. */
-function sleeve(x, y, u, v) {
-  const d = Math.hypot(u-x,v-y), a = (u-x)/d, b = (v-y)/d, w = d-5
-  limb(x,y,3.9,x+a*w,y+b*w,2.9,denim,blue)
-  // Square to the arm and a little wider than the sleeve.
+function cuff(x, y, a, b, w) {
   const band = (from, to, r, c) => p.poly([[from,-r],[to,-r],[to,r],[from,r]].map(([l,n]) => [x+a*(w+l)-b*n,y+b*(w+l)+a*n]),c)
   band(-1.5,2.5,4,ink)
   band(-1,2,3.5,sky)
@@ -327,34 +370,63 @@ function fretHand(pose, x) {
   for (const d of [-1.2,1.2]) stroke(x+d,-2.2+free,x+d,-.8+free,sand)
 }
 
-function play(pose, time, shift, angle) {
+function fretArm(pose, lean, top, shift, angle) {
   const tune = pose.tune ?? 0
   const grip = (30+pose.fret)*(1-tune)+49*tune, elbow = 19+pose.lean*.5+7*tune
-  sleeve(elbow,10,grip,2)
-  instrument(shift,0,angle)
-  strings(pose,time)
-  fretHand(pose,grip)
+  const d = Math.hypot(grip-elbow,8), a = (grip-elbow)/d, b = -8/d, w = d-5
+  // Match the two shears of the guitar at the elbow and the cuff.
+  const x = elbow+10*angle, y = 65-(x+5)*angle
+  const wx = x+(a+b*angle)*w, wy = y+b*w-(wx-x)*angle
+  sleeve(1,lean,top,shift+x,y,shift+wx,wy)
+  p.at(shift,55,()=>p.tilt(-5,0,-angle,()=>cuff(elbow,10,a,b,w)))
+  return grip
 }
 
-function strum(pose, lean, lift, angle) {
-  // The forearm swings from the elbow, square to the strings, and the wrist flicks a bit further than the arm.
-  const x = -23.5+lean*.6, y = 50.5-pose.shoulder+pose.strum*.12, top = 43-lift
-  const u = -7+pose.strumX+pose.strum*angle, v = 55.5+pose.strum, bend = v-pose.strum*.35
-  const d = Math.hypot(u-x,v-y), a = (u-x)/d, b = (v-y)/d
-  limb(-13.5+lean,top,4.8,x,y,3.9,denim,blue,sky)
-  // The sleeve is set in at the shoulder and creases where the arm bends.
-  stroke(-11+lean,top-4,-9.5+lean,top+1.5,navy)
-  stroke(x-2.5,y-2.5,x,y-1,navy)
-  stroke(x-3,y-.5,x-.5,y+.5,navy)
-  sleeve(x,y,u,bend)
+function sleeve(s, lean, top, x, y, wx, wy) {
+  const start = lean+s*14, bend = s<0 ? x-3 : (x+start)*.5+1
+  // Paint each layer round the bend in one pass so the elbow has no seam.
+  for (let layer=0;layer<3;layer++) {
+    const grow = layer===0 ? .5 : layer===1 ? 0 : -.95
+    const shade = layer===0 ? ink : layer===1 ? denim : blue
+    const up = layer===2 ? -.8 : 0
+    for (let i=0;i<=16;i++) {
+      const t = i/16, k = 1-t, r = 4.65-.8*t+grow
+      fill(start*k*k+2*bend*t*k+x*t*t,top*k*k+2*(y-1)*t*k+y*t*t+up,r,r,shade)
+    }
+    for (let i=1;i<=12;i++) {
+      const t = i/12, r = 3.85-.95*t+grow
+      fill(x+(wx-x)*t,y+(wy-y)*t+up+.65*t*(1-t),r,r,shade)
+    }
+  }
+  fill(lean+s*12,top-.5,3.5,3.6,blue)
+  fill(lean+s*12.5,top-3.5,2.6,1.7,blue)
+  stroke(lean+s*12,top-6,lean+s*15.5,top-5,ink)
+  const seam = lean+(s<0 ? -14 : 16.5)
+  stroke(seam,top-3.5,seam-s,top-2,denim)
+  stroke(seam-s,top-2,seam-1.5*s,top,denim)
+  stroke(lean+s*12,top+2,lean+s*14,top+3.5,navy)
+  if (s>0) stroke(x-1,y-2,x+1,y-1,denim)
+}
+
+function strum(pose, lean, top, angle) {
+  const x = -23+lean*.15, y = 49.5+8*(angle-.3)
+  // Resolve the little wrist arc along and across the tilted strings.
+  const s = pose.strum, along = -2.2+pose.strumX-.045*s*s, scale = 1/Math.sqrt(1+angle*angle)
+  const u = -5+(along+angle*s)*scale, v = 55+(s-angle*along)*scale
+  const dx = u-x, dy = v-y-.26*s, d = Math.hypot(dx,dy), a = dx/d, b = dy/d
+  const wx = u-5*a, wy = v-5*b-.26*s
+  sleeve(-1,lean,top,x,y,wx,wy)
+  stroke(-16+lean,top-2,x-1.5,y-3,sky)
+  stroke(x-1,y-2,x+1.5,y-.5,denim)
+  stroke(x-1.5,y-.5,x+.5,y+.5,denim)
+  cuff(x,y,a,b,d-5)
   paw(u,v,3.9)
-  for (const k of [-.9,.9]) stroke(u+a*2.2-b*k,v+b*2.2+a*k,u+a*3.4-b*k,v+b*3.4+a*k,sand)
 }
 
 const torso = sprite(shirt)
 // The neck points up, higher the more he means it, and sinks when he nods off. One picture of the guitar for each step of the angle.
 const guitars = new Map()
-const slope = pose => Math.round((.3+.09*pose.soul-.025*pose.nod+.015*pose.lean-.05*yaw)*50)/50
+const slope = pose => Math.round(((.25+.05*pose.plays)+.09*pose.soul*pose.plays-.025*pose.nod+.015*pose.lean-.05*yaw)*50)/50
 function instrument(x, y, angle) {
   if (!guitars.has(angle)) guitars.set(angle,sprite(()=>p.at(0,55,()=>p.tilt(-5,0,-angle,()=>{
     soundboard()
@@ -365,20 +437,31 @@ function instrument(x, y, angle) {
 
 export function cat(pose, time) {
   yaw = pose.yaw
+  const { gloom = 0, joy = 0 } = pose
   const lean = half(pose.lean+yaw), lift = half(pose.breath*.5), shift = half(pose.lean/3+yaw*1.5)
-  p.at(76,0,()=>{
-    p.at(-yaw*2,0,()=>tail(pose.tail))
-    leg(-1,pose.legs[0])
-    leg(1,pose.legs[1])
-    const angle = slope(pose), reach = 7*(pose.tune ?? 0), elbow = 65-(24+reach)*angle
-    limb(13.5+lean,43-lift,4.6,19+reach,elbow,3.8,denim,blue,sky)
-    stroke(17+reach,elbow-3,20+reach,elbow-1.5,navy)
-    torso(lean,-lift)
-    p.at(lean,-lift,()=>{
+  p.at(CENTER,0,()=>{
+    p.at(-yaw*2,0,()=>tail(pose.tail,gloom,joy,time))
+    const waist = half(lean*.5)
+    hips(waist,0)
+    leg(-1,pose.legs[0],waist)
+    leg(1,pose.legs[1],waist)
+    const angle = slope(pose), rise = lift+half(pose.shoulder*.5-2*gloom+1.5*joy), top = 43-rise
+    torso(lean,-rise)
+    const grip = fretArm(pose,lean,top,shift,angle)
+    const dy = -lift+half(1.5*gloom-joy)
+    p.at(lean,dy,()=>{
       scarf(pose)
-      p.at(0,half(pose.nod),()=>p.tilt(0,32,pose.headTilt,()=>face(pose)))
+      // Leave one pixel above the raised ear at the peak of a nod.
+      const tilt = pose.headTilt+.115*gloom
+      const earTop = 4-1.5*Math.min(1,Math.max(pose.ears[0],pose.ears[1]))+4*gloom-1.5*joy
+      const limit = Math.ceil((.5-earTop+19*Math.abs(tilt))*S)/S-dy
+      p.at(0,Math.max(limit,half(pose.nod+gloom)),()=>p.tilt(0,32,tilt,()=>face(pose,time)))
     })
-    p.at(shift,55,()=>p.tilt(-5,0,-angle,()=>play(pose,time,shift,angle)))
-    p.at(shift,0,()=>strum(pose,lean-shift,lift,angle))
+    p.at(shift,55,()=>p.tilt(-5,0,-angle,()=>{
+      instrument(shift,0,angle)
+      strings(pose,time)
+      fretHand(pose,grip)
+    }))
+    p.at(shift,0,()=>strum(pose,lean-shift,top,angle))
   })
 }

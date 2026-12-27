@@ -1,12 +1,16 @@
 # Jongleur 🎸
 
-*You play a song, he sings along. You go quiet, he sleeps.*
+*Will you feed me with a guitar song, please?*
 
-![A pixel cat with a guitar, asleep on a stool, wakes and sings](cat.png)
+![A pixel cat on a small stage holds up a cardboard sign, then plays the guitar and sings](cat.png)
 
-A lonely pixel cat in a checkered scarf, sitting on a tall stool in the corner of your desktop. He wakes for two things only: a guitar and a singing voice. Then the old stage lamp flickers on, he strums on the beat and sings with the singer. The fuller the song, the more he gives himself to it, eyes closed. And now and then, for no reason at all, he pulls the scarf up over his mouth, sighs, and is simply tired of it all. For anything else he sleeps on.
+A lonely pixel cat in a checkered scarf, sitting on a small stage in the corner of your desktop. He wakes for two things only: a guitar and a singing voice. Then the old stage lamp flickers on. With a guitar he strums on the beat, with a singer he sings along, with both he does both. In a guitar solo the light gathers on him and everything around goes dark.
 
-He is no alarm clock, though. It takes him a few seconds, never the same number, to open his eyes. Leave him with nothing to play for ten minutes and he falls fast asleep: the music may go on for a minute or two before he notices.
+Anything else is for the record player beside him: the record turns, notes rise from it, and he sleeps on.
+
+He lives on guitar songs. The more he hears, the happier he gets. Without them he pulls up his scarf, sighs (*haizz*), grows gloomy and slowly fades. After about half an hour he is gone and the program closes; start it again to bring him back.
+
+He is no alarm clock, though. It takes him a few seconds, never the same number, to open his eyes.
 
 - **Stays out of your way:** clicks pass through the empty space around him, and he hides while another program fills the screen.
 - **Works offline:** sound is only listened to on your PC. Nothing is stored or sent, and the microphone is never used.

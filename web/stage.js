@@ -1,10 +1,18 @@
-import { Pixels, mix } from './pixels.js'
-import { p, S, X0, W, H, ink } from './sheet.js'
+import { Pixels } from './pixels.js'
+import { p, S, X0, W, H, ink, CENTER } from './sheet.js'
 
 const { sin, cos, sqrt, abs, floor: flr, ceil, round, min, max, asin, atan2, PI } = Math
 const FILLED = 1 << 24
 const N = W * H
 const W2 = W * 2
+
+// Keep the colour blends in the frame loop allocation-free.
+function mix(a, b, k) {
+  const t = 1 - k
+  return (round((a >> 16 & 255) * t + (b >> 16 & 255) * k) << 16)
+    | (round((a >> 8 & 255) * t + (b >> 8 & 255) * k) << 8)
+    | round((a & 255) * t + (b & 255) * k)
+}
 
 export const boards = new Pixels()
 
@@ -35,7 +43,9 @@ const pickBand = (ramp, v, x, y) => {
 
 // --- Stool (pre-baked once in both dark ambient and lamp-lit states) ---
 
-const STOOL_X = 76
+const CX = (CENTER - X0) * S
+const MID = 88, DEPTH = 9.5, RADIUS = 49.5
+const shadowMap = new Uint8Array(N)
 const LEG_ANG = 0.76
 const RING_Y = 81.2
 const RING_R = 20.6
@@ -43,7 +53,7 @@ const RING_R = 20.6
 // Mild 3D projection matching the stage's vertical foreshortening.
 function projStool(dx, y, dz) {
   const k = 1 / (1 - dz * 0.0085)
-  return [(STOOL_X + dx * k - X0) * S, (y + dz * 0.15 * k) * S]
+  return [(CENTER + dx * k - X0) * S, (y + dz * 0.15 * k) * S]
 }
 
 function legRadius(t) {
@@ -87,8 +97,8 @@ function buildStool() {
     const a = front ? (side > 0 ? LEG_ANG : PI - LEG_ANG) : (side > 0 ? -LEG_ANG : -PI + LEG_ANG)
     const ca = cos(a), sa = sin(a)
     const [x0, y0] = projStool(17.5 * ca, 67.5, 17.5 * sa)
-    const [x1, y1] = projStool(23.2 * ca, 93.3, 23.2 * sa)
-    const scale = front ? 1.0 : 0.84
+    const [x1, y1] = projStool((front ? 23.2 : 18.5) * ca, 88.35, 23.2 * sa)
+    const scale = front ? 1.0 : 0.72
     const ys = flr(y0), ye = ceil(y1)
     const wD = front ? woodFD : woodBD
     const wL = front ? woodFL : woodBL
@@ -112,8 +122,7 @@ function buildStool() {
       for (let x = flr(cx - rw); x <= ceil(cx + rw); x++) {
         const u = (x - cx) / max(0.5, rw)
         if (abs(u) > 1) continue
-        // Overhead lamp sits near x=80, so inner faces of both legs catch the highlight.
-        const cyl = max(0, 0.58 - (u + 0.38 * side) * 0.46)
+        const cyl = max(0, 0.58 - (u * side + 0.1) * 0.46)
         const v = min(1, max(0, (cyl + slope * 0.16) * aoTop * aoRing))
         put(x, y, pickBand(ferrule ? bD : wD, v, x, y), pickBand(ferrule ? bL : wL, v, x, y))
       }
@@ -160,7 +169,7 @@ function buildStool() {
   }
 
   function drawWoodRim() {
-    const cx = 96, cy = 132.5, rx = 41, ry = 7.4
+    const cx = CX, cy = 132.5, rx = 41, ry = 7.4
     for (let y = flr(cy - ry - 2); y <= ceil(cy + ry + 2); y++) {
       for (let x = flr(cx - rx - 2); x <= ceil(cx + rx + 2); x++) {
         const nx = (x - cx) / (rx + 1.1), ny = (y - cy) / (ry + 1.1)
@@ -173,7 +182,7 @@ function buildStool() {
         if (nx * nx + ny * ny > 1) continue
         const edgeY = cy + ry * sqrt(max(0, 1 - nx * nx))
         const fromBot = edgeY - y
-        const horiz = max(0, 1 - ((x - 99) / 42) ** 2)
+        const horiz = max(0, 1 - ((x - cx) / 42) ** 2)
         const bevel = fromBot < 1.6 ? 0.28 : fromBot > 4.2 ? 0.82 : 0.62
         const v = min(1, max(0, bevel * (0.35 + 0.65 * horiz)))
         put(x, y, pickBand(rimD, v, x, y), pickBand(rimL, v, x, y))
@@ -182,7 +191,7 @@ function buildStool() {
   }
 
   function drawCushion() {
-    const cx = 96, topY = 121, botY = 127.5
+    const cx = CX, topY = 121, botY = 127.5
     const inside = (x, y, pad) => {
       const dx = x - cx
       const rxT = 39 + pad, ryT = 7 + pad
@@ -197,24 +206,24 @@ function buildStool() {
     }
 
     for (let y = 112; y <= 137; y++) {
-      for (let x = 54; x <= 138; x++) {
+      for (let x = cx - 42; x <= cx + 42; x++) {
         if (inside(x, y, 1.05)) put(x, y, inkD, inkL)
       }
     }
     for (let y = 113; y <= 136; y++) {
-      for (let x = 55; x <= 137; x++) {
+      for (let x = cx - 41; x <= cx + 41; x++) {
         if (!inside(x, y, 0)) continue
         const dx = x - cx
         const inTop = (dx / 38.8) ** 2 + ((y - topY) / 6.8) ** 2 <= 1
         let v
         if (inTop) {
-          const d2 = ((x - 99) / 36) ** 2 + ((y - 120.2) / 6.4) ** 2
+          const d2 = ((x - cx) / 36) ** 2 + ((y - 120.2) / 6.4) ** 2
           const crease = (abs(dx + 9) < 1.2 || abs(dx - 12) < 1.2) && y > 118 && y < 125 ? -0.10 : 0
           v = min(1, max(0.18, 0.94 - d2 * 0.58 + crease))
         } else {
           const edgeBot = botY + 7 * sqrt(max(0, 1 - (dx / 40.2) ** 2))
           const t = min(1, max(0, (edgeBot - y) / 7.5))
-          const horiz = max(0, 1 - ((x - 99) / 44) ** 2)
+          const horiz = max(0, 1 - ((x - cx) / 44) ** 2)
           const piping = t > 0.72 ? 0.14 : 0
           v = min(1, max(0.05, (0.14 + t * 0.56 + piping) * (0.42 + 0.58 * horiz)))
         }
@@ -269,8 +278,15 @@ function buildStool() {
 const STOOL = buildStool()
 let stoolLightQ = -1
 
+function lampLight(pose) {
+  if (!pose.solo) return pose.light
+  const lamp = pose.lamp ?? 1
+  const steady = lamp > 0 ? pose.light / lamp : pose.fade
+  return pose.light + (steady - pose.light) * pose.solo * 0.5
+}
+
 export function stool(pose, time) {
-  const light = pose.fade > 0 ? pose.light : 0
+  const light = pose.fade > 0 ? lampLight(pose) : 0
   const q = round(light * 32)
   if (q !== stoolLightQ) {
     stoolLightQ = q
@@ -322,8 +338,8 @@ for (let m = 0; m < MAT_PALETTES.length; m++) STAGE_PAL.set(MAT_PALETTES[m], m *
 const hash1 = n => { const v = sin(n * 127.1 + 31.7) * 43758.5; return v - flr(v) }
 
 function classifyTop(x, y) {
-  const ru = (x + 3.5) / 31.5
-  const rv = (y - 1.8) / 5.2
+  const ru = x / 33
+  const rv = y / 6.9
   const r2 = ru * ru + rv * rv
   if (r2 <= 1) {
     const r = sqrt(r2)
@@ -353,7 +369,6 @@ function classifyTop(x, y) {
 }
 
 function buildStage() {
-  const MID = 85
   const tmpIdx = []
   const tmpMat = []
   const tmpPool = []
@@ -363,48 +378,50 @@ function buildStage() {
   const tmpDit = []
   const tmpTop = []
 
-  for (let Y = (MID - 9) * S; Y < H; Y++) {
+  for (let Y = (MID - DEPTH) * S; Y < H; Y++) {
     for (let X = 0; X < W; X++) {
-      const x = X / S + X0 - 80
+      const x = X / S + X0 - CENTER
       const y = Y / S - MID
-      const nx = x / 51, ny = y / 9
+      const nx = x / RADIUS, ny = y / DEPTH
       const top = nx * nx + ny * ny
-      const nyRim = (y - 3) / 9
+      const nyRim = (y - 1.9) / DEPTH
       const rim = nx * nx + nyRim * nyRim
-      const inRim = top > 1 && y >= 0 && (rim <= 1 || (y <= 3 && nx * nx <= 1))
+      const inRim = top > 1 && y >= 0 && (rim <= 1 || (y <= 1.9 && nx * nx <= 1))
       if (top > 1 && !inRim) continue
 
       let mat, pool, occ = 0, isTop = 0
       if (inRim) {
-        const yEdge = 9 * sqrt(max(0, 1 - nx * nx))
+        const yEdge = DEPTH * sqrt(max(0, 1 - nx * nx))
         const dy = y - yEdge
-        const cyl = max(0.04, 1 - (x / 50) ** 2)
-        if (dy < 0.55) {
+        const cyl = max(0.04, 1 - (x / RADIUS) ** 2)
+        if (dy < 0.35) {
           mat = 4
           pool = cyl * 0.92
-        } else if (dy >= 2.45) {
+        } else if (dy >= 1.62) {
           mat = 7
           pool = cyl * 0.65
         } else {
           // The edge is a row of piano keys, seen narrower towards the sides as the round goes away.
           const key = asin(max(-1, min(1, nx))) * 21, n = flr(key), u = key - n, black = ((n % 7) + 7) % 7
-          mat = u < 0.13 || (dy < 1.6 && u < 0.36 && black !== 0 && black !== 3) || (dy < 1.6 && u > 0.8 && black !== 6 && black !== 2) ? 6 : 5
+          mat = u < 0.13 || (dy < 1.12 && u < 0.36 && black !== 0 && black !== 3) || (dy < 1.12 && u > 0.8 && black !== 6 && black !== 2) ? 6 : 5
           pool = 0.25 + cyl * 0.6
         }
       } else {
         isTop = 1
         mat = classifyTop(x, y)
-        const p0 = max(0, 1 - ((x + 1) / 45) ** 2 - ((y - 0.3) / 8.3) ** 2)
-        pool = 0.12 + 0.88 * p0
-        // Static contact occlusion at back feet and beneath stool center.
-        const fL = max(0, 1 - ((x + 18.8) / 4.2) ** 2 - ((y - 6.2) / 1.4) ** 2)
-        const fR = max(0, 1 - ((x - 10.8) / 4.2) ** 2 - ((y - 6.2) / 1.4) ** 2)
-        occ = min(0.55, (fL + fR) * 0.42)
+        const p0 = max(0, 1 - (x / 45) ** 2 - (y / 8.3) ** 2)
+        pool = 0.23 + 0.77 * p0 + 0.19 * ny
+        const cast = max(0, 1 - (x / 25) ** 2 - ((y - 1.6) / 4.8) ** 2)
+        const front = max(0, 1 - ((abs(x) - 19.5) / 4) ** 2 - ((y - 4) / 1.25) ** 2)
+        const back = max(0, 1 - ((abs(x) - 12) / 3.3) ** 2 - ((y + 1.5) / 1.1) ** 2)
+        const box = max(0, 1 - ((x + 36) / 9) ** 2 - ((y + 2.7) / 1.8) ** 2)
+        occ = min(0.85, cast * 0.48 + front * 0.8 + back * 0.7 + box * 0.7)
+        shadowMap[Y * W + X] = round(occ * 160)
       }
 
       tmpIdx.push(Y * W + X)
       tmpMat.push(mat)
-      tmpPool.push(pool)
+      tmpPool.push(pool * (1 - occ))
       tmpOcc.push(occ)
       tmpX.push(x)
       tmpY.push(y)
@@ -427,31 +444,40 @@ function buildStage() {
 }
 
 const STAGE = buildStage()
+const farColors = STAGE_PAL.map(c => mix(c, 0x25304e, 0.19) | FILLED)
+const night = STAGE_PAL.map(c => {
+  const l = ((c >> 16 & 255) + 2 * (c >> 8 & 255) + (c & 255)) / 1020
+  return mix(0x030719, 0x344663, l) | FILLED
+})
+const spot = STAGE.x.map((x, k) => STAGE.isTop[k]
+  ? max(0, 1 - (x / 22) ** 2 - (STAGE.y[k] / 4.6) ** 2) : 0)
+const poolColors = new Uint32Array(night.length * 11)
+for (let j = 0; j < night.length; j++) {
+  for (let b = 0; b <= 10; b++) poolColors[j * 11 + b] = mix(night[j], 0xf4f8ff, b / 10) | FILLED
+}
 
 export function floor(pose) {
-  const light = pose.fade > 0 ? pose.light : 0
-  const shX = -4.5 + (pose.lean || 0) * 0.9
-  const shY = 3.2
-  const shStr = 0.4 * min(1, light * 1.15)
+  const light = pose.fade > 0 ? lampLight(pose) : 0
+  const solo = pose.solo || 0
   const out = boards.base
-  const { count, idx, mat, pool, occ, x, y, dit, isTop } = STAGE
+  const { count, idx, mat, pool, occ, y, dit } = STAGE
 
   for (let k = 0; k < count; k++) {
-    let lit = pool[k] * light
-    if (isTop[k]) {
-      let shade = occ[k]
-      if (shStr > 0.004) {
-        const dx = (x[k] - shX) / 21
-        const dy = (y[k] - shY) / 3.8
-        const d2 = dx * dx + dy * dy
-        if (d2 < 1) shade += (1 - d2) * shStr
-      }
-      if (shade > 0) lit *= max(0.12, 1 - shade)
-    }
+    const lit = pool[k] * light
     let b = (lit * (BANDS - 1) + dit[k]) | 0
     if (b < 0) b = 0
     else if (b >= BANDS) b = BANDS - 1
-    out[idx[k]] = STAGE_PAL[mat[k] * BANDS + b]
+    const j = mat[k] * BANDS + b
+    let color = y[k] < -2 ? farColors[j] : STAGE_PAL[j]
+    if (solo) {
+      let target = night[j]
+      if (spot[k]) {
+        const intensity = spot[k] * light * (1 - 0.35 * occ[k])
+        target = poolColors[j * 11 + min(10, (intensity * 11 + dit[k]) | 0)]
+      }
+      color = solo === 1 ? target : mix(color, target, solo) | FILLED
+    }
+    out[idx[k]] = occ[k] ? mix(color, 0x1c1528, occ[k] * 0.64) | FILLED : color
   }
 }
 
@@ -467,39 +493,71 @@ const CONE_BGR = new Uint32Array([
   0x00aeecff,
 ])
 
+const exposure = new Uint8Array(N)
 function buildOverlays() {
-  const coneLevel = new Uint8Array(N)
-  const shadowMap = new Uint8Array(N)
+  const veil = new Uint8Array(N)
+  const focus = new Uint8Array(N)
+  const fullBeam = new Uint16Array(N)
+  const wide = new Float32Array(N)
+  const narrow = new Float32Array(N)
+  const fall = new Float32Array(H)
+  const coneIndex = new Uint16Array(N)
   for (let Y = 0, i = 0; Y < H; Y++) {
     const sy = Y / S
     const hw = 15 + 0.39 * sy
-    const topFade = min(1, (sy + 1.5) / 6.5)
+    const topFade = min(1, sy / 5)
     const botFade = max(0, min(1, (85.5 - sy) / 11.5))
     const vFall = 1 - sy * 0.0052
+    fall[Y] = topFade * botFade * vFall
     for (let X = 0; X < W; X++, i++) {
       const sx = X / S + X0
+      const dx = sx - CENTER
+      const radius = sqrt((dx / 49) ** 2 + ((sy - 49) / 46) ** 2)
+      const t = max(0, min(1, (1 - radius) * 1.85))
+      veil[i] = round(140 * t * t * (3 - 2 * t))
+      wide[i] = dx / hw
+      exposure[i] = flr(4 * max(0, 1 - wide[i] ** 2) * vFall + dither(X, Y))
+      narrow[i] = dx / (18 + 0.065 * sy)
+      focus[i] = round(255 * min(1, max(0, (26 - abs(dx)) / 13)) * min(1, max(0, (82 - sy) / 15)))
+      const strength = max(0, 1 - narrow[i] ** 2) * fall[Y]
+      fullBeam[i] = 141 * flr(strength * 5 + dither(X, Y)) + veil[i]
       if (botFade > 0) {
-        const u = abs(sx - 80) / hw
+        const u = abs(dx) / hw
         if (u < 1) {
           const c = (1 - u * u) * topFade * botFade * vFall
-          coneLevel[i] = round(c * 63)
+          coneIndex[i] = (round(c * 63) << 4) | ((Y & 3) << 2) | (X & 3)
         }
-      }
-      if (sy >= 86) {
-        const baseSh = max(0, 1 - ((sx - 76) / 24.5) ** 2 - ((sy - 93.2) / 4.2) ** 2)
-        const fl = max(0, 1 - ((sx - 56.5) / 4.6) ** 2 - ((sy - 96.0) / 1.5) ** 2)
-        const fr = max(0, 1 - ((sx - 95.5) / 4.6) ** 2 - ((sy - 96.0) / 1.5) ** 2)
-        const bl = max(0, 1 - ((sx - 61.2) / 3.8) ** 2 - ((sy - 91.2) / 1.3) ** 2)
-        const br = max(0, 1 - ((sx - 90.8) / 3.8) ** 2 - ((sy - 91.2) / 1.3) ** 2)
-        const a = round(min(94, baseSh * 64 + (fl + fr) * 44 + (bl + br) * 30))
-        if (a > 1) shadowMap[i] = a
       }
     }
   }
-  return { coneLevel, shadowMap }
+  return { coneIndex, veil, focus, wide, narrow, fall, fullBeam }
 }
 
-const { coneLevel, shadowMap } = buildOverlays()
+const { coneIndex, veil, focus, wide, narrow, fall, fullBeam } = buildOverlays()
+const soloColors = new Uint32Array(6 * 141)
+const gain = new Int32Array(512)
+const white = new Int32Array(512)
+const cool = new Int32Array(512)
+
+// Composite the beam over the veil in straight alpha, independent of desktop colour.
+function prepareSolo(solo, fade, lit) {
+  for (let i = 0; i < 512; i++) {
+    const f = (i & 255) / 255
+    const shine = solo * lit * f
+    const w = shine * (i >= 256 ? 0.86 : 0.045)
+    gain[i] = round(4096 * (1 - 0.34 * solo * (1 - f)) * (1 - w))
+    white[i] = round(4096 * 255 * w) + 2048
+    cool[i] = round(4096 * shine * 0.018)
+  }
+  for (let band = 0; band <= 5; band++) {
+    const beam = CONE_ALPHA[band] * (1 + solo * 0.65) * (1 + (lit - 1) * solo)
+    const color = mix(CONE_BGR[band], 0xffffff, solo)
+    for (let v = 0; v <= 140; v++) {
+      const a = beam + v * solo * fade * (1 - beam / 255) ** 2
+      soloColors[band * 141 + v] = a ? (round(a) << 24) | mix(0x1c0c06, color, beam / a) : 0
+    }
+  }
+}
 const coneLut = new Uint32Array(64 * 16)
 let coneLitQ = -1
 
@@ -524,49 +582,97 @@ const SHADOW_BGR = 0x001e1822
 const SHADOW_R = 34, SHADOW_G = 24, SHADOW_B = 30
 const MOTE_COUNT = 8
 
+// Bleach the finished frame so the beam and shadows fade along with the figure.
+function bleach(rgba, seen) {
+  const loss = round(256 * min(1, (1-seen)*2))
+  const keep = 256-loss
+  for (let i=0; i<N; i++) {
+    const pixel = rgba[i]
+    if (!pixel) continue
+    const r = pixel & 255, g = pixel >> 8 & 255, b = pixel >> 16 & 255
+    const grey = ((r + 2*g + b)*7 >> 5) + 12
+    const base = grey*loss + 128
+    rgba[i] = (round((pixel >>> 24)*seen) << 24)
+      | ((b*keep + base + 20*loss) >> 8 << 16)
+      | ((g*keep + base + 10*loss) >> 8 << 8)
+      | ((r*keep + base) >> 8)
+  }
+}
+
+const red = new Uint8Array(7 * 256), green = new Uint8Array(7 * 256), blue = new Uint8Array(7 * 256)
+function prepareLight(fade, lit, solo, asleep) {
+  // The lamp already includes the stage fade, except during the greeting.
+  const beam = min(1, lit) * (1 - solo)
+  const night = max(0, fade - lit) * (1 - solo)
+  const day = 1 - solo - beam - night
+  const rest = day * (asleep ? .85 : .96)
+  const off = solo * (1 - lit)
+  const sr = round(256 * (solo - .05 * off))
+  const sg = round(256 * (solo - .04 * off))
+  const sb = round(256 * (solo - .01 * off))
+  for (let band = 0; band <= 6; band++) {
+    const warm = beam * band / 6
+    const r = rest + .49 * night + .77 * beam + .29 * warm
+    const g = rest + .57 * night + .82 * beam + .19 * warm
+    const b = rest + .02 * day + .75 * night + .94 * beam - .04 * warm
+    const edge = max(0, band - 3) * beam
+    for (let v = 0; v < 256; v++) {
+      const j = band * 256 + v
+      red[j] = min(255, v * r + 8 * warm + 3 * edge + (v * sr >> 8) + .5)
+      green[j] = min(255, v * g + 5 * warm + 2 * edge + 3 * night + (v * sg >> 8) + .5)
+      blue[j] = min(255, v * b + 8 * night + (v * sb >> 8) + .5)
+    }
+  }
+}
+
 /** The finished picture: the cat over the stage over the light, for `rgba` of W by H. */
 export function compose(rgba, pose, time) {
+  const seen = pose.seen ?? 1
+  if (seen <= 0) {
+    rgba.fill(0)
+    return
+  }
   const fade = pose.fade
-  const lit = fade > 0 ? pose.light : 0
-  const off = 1 - lit
+  const solo = fade > 0 ? pose.solo || 0 : 0
+  const lit = fade > 0 ? lampLight(pose) : 0
   const base = p.base
   const brd = boards.base
 
-  if (lit > 0.004) updateConeLut(lit)
+  if (solo) prepareSolo(solo, fade, lit)
+  else if (lit > 0.004) updateConeLut(lit)
 
-  // Gentle cat/stool tint: max ~5% cooler/darker when off, max ~11% warm top rim when lit.
-  const rMul = (256 * (1 - 0.05 * off) + 0.5) | 0
-  const gMul = (256 * (1 - 0.04 * off) + 0.5) | 0
-  const bMul = (256 * (1 - 0.01 * off) + 0.5) | 0
-  const rimOut = (256 * 0.065 * lit + 0.5) | 0
-  const rimIn = (256 * 0.112 * lit + 0.5) | 0
+  prepareLight(fade, lit, solo, pose.asleep)
+  const ledY = 163 - (pose.thump > .55 ? 1 : 0)
   const opaqueStage = fade >= 0.999
   const showCone = lit > 0.004
+  const bandLight = lit + (1 - lit) * solo
 
   for (let Y = 0, i = 0; Y < H; Y++) {
     const rowB = (Y & 3) << 2
-    const rimZone = rimIn > 0 && Y < 180
     for (let X = 0; X < W; X++, i++) {
       const cat = base[i]
       if (cat) {
         let r = (cat >> 16) & 255
         let g = (cat >> 8) & 255
         let b = cat & 255
-        if (off > 0.004) {
-          r = (r * rMul) >> 8
-          g = (g * gMul) >> 8
-          b = (b * bMul) >> 8
-        }
-        if (rimZone) {
-          if (Y > 0 && !base[i - W]) {
-            r += ((255 - r) * rimOut) >> 8
-            g += ((228 - g) * rimOut) >> 8
-            b += ((168 - b) * rimOut) >> 9
-          } else if (Y > 1 && !base[i - W2]) {
-            r += ((255 - r) * rimIn) >> 8
-            g += ((224 - g) * rimIn) >> 8
-            b += ((160 - b) * rimIn) >> 9
+        if (!(X >= 37 && X < 39 && Y >= ledY && Y < ledY + 2 && pose.box > .05 && !solo)) {
+          let band = exposure[i]
+          if (band && showCone) {
+            const above = base[i - W]
+            if (!above || !base[i - W2] || (above !== cat && above === (FILLED | 0x2b2230))) band = min(6, band + 3)
+            else if (!base[i + W] || base[i + W] === (FILLED | 0x2b2230)) band -= 1
           }
+          const j = band << 8
+          r = red[j + r]
+          g = green[j + g]
+          b = blue[j + b]
+        }
+        if (solo) {
+          const j = focus[i] + (Y > 0 && !base[i - W] ? 256 : 0)
+          const m = gain[j], w = white[j], c = cool[j]
+          r = (r * m + w) >> 12
+          g = (g * m + w + (255 - g) * c * 2) >> 12
+          b = (b * m + w + (255 - b) * c * 5) >> 12
         }
         rgba[i] = 0xff000000 | (b << 16) | (g << 8) | r
         continue
@@ -599,30 +705,36 @@ export function compose(rgba, pose, time) {
         continue
       }
 
-      if (showCone) {
-        const ci = coneLevel[i]
-        rgba[i] = ci ? coneLut[(ci << 4) | rowB | (X & 3)] : 0
+      if (!solo) {
+        rgba[i] = showCone ? coneLut[coneIndex[i]] : 0
+      } else if (solo === 1) {
+        rgba[i] = soloColors[fullBeam[i]]
       } else {
-        rgba[i] = 0
+        const u = wide[i] + (narrow[i] - wide[i]) * solo
+        const strength = max(0, 1 - u * u) * fall[Y]
+        const threshold = (15.5 - BAYER[rowB | (X & 3)]) / 16
+        const band = min(5, (strength * 5 * bandLight + 0.5 + (threshold - 0.5) * (0.5 - 0.14 * solo)) | 0)
+        rgba[i] = soloColors[band * 141 + veil[i]]
       }
     }
   }
 
-  if (lit <= 0.04) return
-  for (let k = 0; k < MOTE_COUNT; k++) {
+  for (let k = 0; lit > 0.04 && k < MOTE_COUNT; k++) {
     const speed = 0.8 + (k % 3) * 0.35
     const y = 8 + ((k * 19.3 + time * speed) % 66)
     const hw = 11 + 0.32 * y
-    const x = 80 + hw * 0.66 * sin(k * 2.17 + time * (0.12 + (k & 3) * 0.03))
+    const x = CENTER + (hw * 0.66 * (1 - solo) + 19 * solo) * sin(k * 2.17 + time * (0.12 + (k & 3) * 0.03))
     const X = flr((x - X0) * S), Y = flr(y * S)
     if (X < 0 || Y < 0 || X >= W || Y >= H) continue
     const i = Y * W + X
-    if (base[i] || coneLevel[i] < 14) continue
-    const pulse = 0.45 + 0.55 * sin(k * 1.9 + time * 0.6)
+    if (base[i]) continue
+    if (solo ? abs(wide[i] + (narrow[i] - wide[i]) * solo) >= 0.98 : coneIndex[i] < (14 << 4)) continue
+    const pulse = (0.45 + 0.55 * sin(k * 1.9 + time * 0.6)) * (1 - solo) + solo * 1.15
     const vFade = min(1, (y - 8) / 7, (74 - y) / 8)
     const add = round(lit * pulse * vFade * 68)
     if (add < 6) continue
     const curA = rgba[i] >>> 24
-    rgba[i] = (min(140, curA + add) << 24) | 0x00c0ecff
+    rgba[i] = (min(140 + 90 * solo, curA + add) << 24) | (solo ? mix(0xc0ecff, 0xffffff, solo) : 0xc0ecff)
   }
+  if (seen < 1) bleach(rgba, seen)
 }
