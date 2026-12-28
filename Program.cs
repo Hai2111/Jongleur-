@@ -38,7 +38,7 @@ class Buddy : Form
         var blur = new Blur { Flags = 3, On = true, Region = CreateRectRgn(0, 0, -1, -1) }; DwmEnableBlurBehindWindow(Handle, ref blur); SetLayeredWindowAttributes(Handle, 0, 255, 2);
         ear.Each = h => Tell("{\"heard\":[" + string.Join(",", new[] { h.Loud, h.Voice, h.Pitch, h.HitLow, h.HitMid }.Concat(h.Bars).Select(v => v.ToString("0.###", CultureInfo.InvariantCulture))) + "]}");
         ear.Judge = new Judge(Path.Combine(Home, "ear-model", "mn04.onnx"), (voice, guitar) => Tell(string.Format(CultureInfo.InvariantCulture, "{{\"voice\":{0:0.00},\"guitar\":{1:0.00}}}", voice, guitar)));
-        clock.Tick += (s, e) => { Drag(); if (++ticks % 3 == 0 && !dragging) Look(); };
+        clock.Tick += (s, e) => { Drag(); if (++ticks % 3 == 0 && !dragging) Look(); if (ticks % 30 == 0 && Covered()) SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x213); };
         Load += async (s, e) => { try { await Open(); } catch (Exception x) { Fail(x); } };
         Resize += (s, e) => { if (view != null) view.Bounds = ClientRectangle; };
         Move += (s, e) => view?.NotifyParentWindowPositionChanged();
@@ -108,6 +108,14 @@ class Buddy : Form
     {
         int style = GetWindowLong(Handle, ExStyle), next = Hits(PointToClient(Cursor.Position)) ? style & ~Transparent : style | Transparent; if (style != next) SetWindowLong(Handle, ExStyle, next);
     }
+    /// Whether a program that fills the screen lies above him. What is only cloaked, or lets the mouse through, hides nothing.
+    bool Covered()
+    {
+        var screen = Screen.FromControl(this).Bounds; var h = Handle;
+        for (int i = 0; i < 200 && (h = GetWindow(h, 3)) != IntPtr.Zero; i++)
+            if (IsWindowVisible(h) && (GetWindowLong(h, ExStyle) & Transparent) == 0 && GetWindowRect(h, out var r) && Rectangle.FromLTRB(r.X, r.Y, r.Width, r.Height).Contains(screen) && !(DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0)) return true;
+        return false;
+    }
     new void Menu()
     {
         const string run = @"Software\Microsoft\Windows\CurrentVersion\Run"; var menu = new ContextMenuStrip(); ToolStripMenuItem start;
@@ -127,6 +135,11 @@ class Buddy : Form
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int command);
+    /// The rectangle comes back as left, top, right, bottom.
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rectangle edges);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, int flags);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int which, out int value, int size);
     [DllImport("user32.dll")] static extern bool EnableWindow(IntPtr h, bool enabled);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
