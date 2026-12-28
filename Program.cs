@@ -62,7 +62,7 @@ class Buddy : Form
         {
             // The window itself takes the mouse, so that the browser never takes the keyboard.
             var child = GetWindow(Handle, 5); if (child != IntPtr.Zero) EnableWindow(child, false);
-            clock.Start(); if (Visible) ear.Listen(Process.GetCurrentProcess().Id);
+            clock.Start(); ear.Listen(Process.GetCurrentProcess().Id);
         };
         view.DefaultBackgroundColor = Color.Transparent; view.Bounds = ClientRectangle; web.Navigate(Page + "index.html");
     }
@@ -103,11 +103,9 @@ class Buddy : Form
         if (dragging || !Hits(e.Location)) return; int w = Math.Max(Least, Math.Min(Most, Width + Math.Sign(e.Delta) * 28)), h = Tall(w); var area = Screen.FromControl(this).WorkingArea;
         Bounds = new Rectangle(Math.Min(area.Right - w, Math.Max(area.Left, Left + e.X - e.X * w / Width)), Math.Min(area.Bottom - h, Math.Max(area.Top, Top + e.Y - e.Y * h / Height)), w, h); Keep();
     }
-    /// Ten times a second: away while another program fills the screen, and open to the mouse only where the cat is.
+    /// Ten times a second: open to the mouse only where the cat is. He stays, also over a program that fills the screen.
     void Look()
     {
-        var front = GetForegroundWindow(); var at = Point.Empty; var screen = Screen.FromControl(this).Bounds;
-        bool full = front != IntPtr.Zero && front != Handle && front != GetShellWindow() && GetClientRect(front, out Rectangle inside) && ClientToScreen(front, ref at) && new Rectangle(at, inside.Size).Contains(screen); if (Visible == full) { Visible = !full; ear.Listen(full ? 0 : Process.GetCurrentProcess().Id); } // nothing is listened to that nobody sees
         int style = GetWindowLong(Handle, ExStyle), next = Hits(PointToClient(Cursor.Position)) ? style & ~Transparent : style | Transparent; if (style != next) SetWindowLong(Handle, ExStyle, next);
     }
     new void Menu()
@@ -128,10 +126,6 @@ class Buddy : Form
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, int key, byte alpha, int flags);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
-    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Rectangle rect);
-    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point point);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int command);
     [DllImport("user32.dll")] static extern bool EnableWindow(IntPtr h, bool enabled);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
