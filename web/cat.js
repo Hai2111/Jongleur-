@@ -16,7 +16,7 @@ let sungFor = 99, playedFor = 99, greeted = false, drowsy = 0, gone = false, nap
 // By loudness and pitch alone a guitar passes for a singer, so the mouth waits for the net: of clips with a voice it found 83 in 100, of those without 7.
 // A guitar is heard better still: 96 in 100, and in none of those without. Nothing else wakes the cat.
 const SUNG = -4.6, PLAYED = -3, HOLD = 4, DOZE = 6
-// Nobody knows when he wakes: after 2 to 20 seconds of music, or, left waiting for ten minutes and fast asleep, after half a minute to two.
+// He wakes at once or a second after the guitar is heard; left waiting for ten minutes and fast asleep, up to two seconds after.
 const FORGOTTEN = 600
 function feed({ heard, level = 0, voice, guitar }) {
   if (Number.isFinite(guitar)) gLogit = guitar
@@ -27,7 +27,7 @@ function feed({ heard, level = 0, voice, guitar }) {
   if (guitar > PLAYED) gHeard = HOLD
   if (voice > SUNG) vHeard = HOLD
   if (guitar > PLAYED || (voice > SUNG && !resting())) {
-    if (drowsy >= DOZE && !nap) nap = gone ? 30 + Math.random()*90 : 2 + Math.random()*18
+    if (drowsy >= DOZE && !nap) nap = Math.random() * (gone ? 3 : 2)
     nap = max(0, nap-1) // told once a second
     if (!nap) {
       gone = false

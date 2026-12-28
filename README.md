@@ -10,7 +10,7 @@ Anything else, a voice without a guitar too, is for the record player beside him
 
 He lives on guitar songs. The more he hears, the happier he gets. Without them he pulls up his scarf, sighs (*haizz*), grows gloomy and falls asleep, but he stays.
 
-He is no alarm clock, though. It takes him a few seconds, never the same number, to open his eyes.
+It takes him a second or two to open his eyes.
 
 - **Stays out of your way:** clicks pass through the empty space around him. He stays in sight, also over a program that fills the screen.
 - **Works offline:** sound is only listened to on your PC. Nothing is stored or sent, and the microphone is never used.
