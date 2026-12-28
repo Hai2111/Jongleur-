@@ -12,7 +12,7 @@ export class Ear {
     // A song's quiet first seconds must not pass for its usual loudness.
     if (!this.usual || loud > this.usual.loud + 9) { this.usual = { loud, voice, kick, pluck }; this.near = voice; this.n = 30 }
     const u = this.usual; if (loud > u.loud - 14) { u.loud = lerp(u.loud, loud, k); u.voice = lerp(u.voice, voice, k); u.kick = lerp(u.kick, kick, k); u.pluck = lerp(u.pluck, pluck, k) }
-    else if (loud > -60) u.loud = lerp(u.loud, loud, 1 / 600) // a song that stays quiet after a loud one gets a measure of its own
+    else if (loud > -60) { const s = 1 / 300; u.loud = lerp(u.loud, loud, s); u.voice = lerp(u.voice, voice, s); u.kick = lerp(u.kick, kick, s); u.pluck = lerp(u.pluck, pluck, s) } // a song that stays quiet after a loud one gets a measure of its own
     if (pluck > u.pluck * 1.25 + 0.015 && this.t - this.stroke > 0.12) { this.strokes++; this.stroke = this.t; this.force = clamp(pluck / (u.pluck * 3)) }
     // A voice lifts the middle of the sound above the song's usual, fills the range over the bass, and never keeps a pitch as still as a string does. Whether it is a voice at all is told by the model, once a second.
     this.near = lerp(this.near, voice, 0.045); this.bright = lerp(this.bright, mean(m.slice(12, 17)) - mean(m.slice(8, 11)), 0.03); this.still = lerp(this.still, Math.abs(pitch - this.was) < 0.12 ? 1 : 0, 0.03); this.was = pitch

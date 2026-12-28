@@ -42,9 +42,9 @@ class Ear
             while (Volatile.Read(ref pid) == p)
             {
                 // No packets come while nothing plays. What was heard before a rest says nothing of what comes after it.
-                if (!ready.WaitOne(300)) { if (++still == 4) Judge?.Forget(); continue; }
+                if (!ready.WaitOne(300)) { if (++still == 4) Judge?.Forget(); Check(capture.GetNextPacketSize(out _)); continue; }
                 still = 0;
-                while (true)
+                while (Volatile.Read(ref pid) == p)
                 {
                     // An error here means that the speakers changed: it is all begun anew.
                     Check(capture.GetNextPacketSize(out int size)); if (size == 0) break;
@@ -60,7 +60,7 @@ class Ear
                 }
             }
         }
-        finally { client.Stop(); Marshal.ReleaseComObject(client); }
+        finally { Judge?.Forget(); client.Stop(); Marshal.ReleaseComObject(client); }
     }
 
     readonly double[] re = new double[Long], im = new double[Long], m = new double[Long / 2], s = new double[Long / 2], v = new double[Long / 2], was = new double[Short / 2];

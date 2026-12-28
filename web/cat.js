@@ -439,8 +439,7 @@ function feedHeart(dt, idle) {
     const dose = min(1.5, loud * strokes * sure)
     heart = min(1, heart + .0025 * dose * warm * dt)
   } else {
-    const singing = (sungFor < HOLD || vHeard > 0) && sound
-    heart = max(0, heart - (singing ? .5 : 1) / 3000 * dt)
+    heart = max(0, heart - dt / 3000)
   }
 
   glow = ease(glow, feeding ? .72 : 0, feeding ? 18 : 10, dt)
@@ -576,14 +575,14 @@ function draw() {
   sheet(()=>{
     speaker(pose, time)
     stool(pose, time)
-    if (ghostly) keep()
+    if (ghostly || pose.seen < .1) keep()
     if (ghostly) p.at(0, -half(pose.float), () => cat(pose, time)); else cat(pose, time)
   })
   // Sample only the figure, before adding scenery or the sleeping z: 56 by 50 cells for the window, so that it knows where to take the mouse.
   if (host && (canvas.clientWidth !== lastWidth || time >= nextMask)) {
     let mask = ''
     const look = () => { for (let y=2;y<H;y+=4) for (let x=2;x<W;x+=4) mask += p.base[y*W+x] ? '1' : '0' }
-    if (ghostly && pose.shows < .2) absent(look); else look() // nobody can touch what does not show yet
+    if ((ghostly && pose.shows < .2) || pose.seen < .1) absent(look); else look() // nobody can touch what does not show yet
     if (mask !== lastMask || canvas.clientWidth !== lastWidth) host.postMessage('mask:'+mask)
     lastMask = mask
     lastWidth = canvas.clientWidth

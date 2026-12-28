@@ -62,7 +62,7 @@ class Buddy : Form
         {
             // The window itself takes the mouse, so that the browser never takes the keyboard.
             var child = GetWindow(Handle, 5); if (child != IntPtr.Zero) EnableWindow(child, false);
-            clock.Start(); ear.Listen(Process.GetCurrentProcess().Id);
+            clock.Start(); if (Visible) ear.Listen(Process.GetCurrentProcess().Id);
         };
         view.DefaultBackgroundColor = Color.Transparent; view.Bounds = ClientRectangle; web.Navigate(Page + "index.html");
     }
