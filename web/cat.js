@@ -35,7 +35,6 @@ function feed({ heard, level = 0, voice, guitar }) {
       if (guitar > PLAYED) playedFor = 0
     }
   }
-  peak = max(peak,level)
   if (heard) {
     ear.hear(heard)
     if (heard[0] > -75) {
@@ -61,6 +60,7 @@ function feed({ heard, level = 0, voice, guitar }) {
     attacks += (rise-attacks)*.15
     level = max(level, 10 ** (heard[0] / 20))
   }
+  peak = max(peak, level)
   if (level > .00018) {
     quiet = 0
     strength = min(1, Math.sqrt(level * 4))
@@ -123,7 +123,8 @@ function strum(dt, idle, was) {
     }
     prevPluck = ear.t
   }
-  levelNow += (peak - levelNow) * min(1, dt * 12)
+  // A picture between two hearings is no silence.
+  if (peak || stale >= .16) levelNow += (peak - levelNow) * min(1, dt * 12)
   usual += (levelNow - usual) * min(1, dt * .65)
   peak = 0
   const gap = ear.t - ear.stroke
