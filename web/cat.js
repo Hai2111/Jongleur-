@@ -415,6 +415,8 @@ function solo(dt, idle, voiced) {
 }
 
 // He lives on guitar songs. Unfed he grows gloomy, fades, and in the end the program closes.
+// But he stays: hungry he still grows gloomy, yet he shows in full and never leaves by himself.
+const LEAST = .35
 let heart = .6                       // 0 gone .. 1 as happy as can be
 let gloom = 0, joy = 0
 let gLogit = PLAYED, gHeard = 0, vHeard = 0
@@ -440,7 +442,7 @@ function feedHeart(dt, idle) {
     const dose = min(1.5, loud * strokes * sure)
     heart = min(1, heart + .0025 * dose * warm * dt)
   } else {
-    heart = max(0, heart - dt / 3000)
+    heart = max(LEAST, heart - dt / 3000)
   }
 
   glow = ease(glow, feeding ? .72 : 0, feeding ? 18 : 10, dt)
