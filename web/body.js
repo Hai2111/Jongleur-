@@ -3,7 +3,7 @@ import { Pixels } from './pixels.js'
 
 let p = canvas
 // How far he is turned to one side, -1 to 1, and where a point of his face goes then: the middle travels most, the rim not at all.
-let yaw = 0
+let yaw = 0, aloft = 0 // aloft: how far all of him is lifted, which what is drawn beforehand cannot know
 const turned = (x, far) => half(x+yaw*far*(1-(x/19)**2))
 
 // Cache opaque runs only, so the stool still shows through the gaps.
@@ -19,7 +19,7 @@ function sprite(draw) {
   }
   p = canvas
   return (x,y)=>{
-    const offset = S*(x+y*W)
+    const offset = S*(x+(y+aloft)*W)
     for (const run of runs) p.base.set(run.pixels,run.start+offset)
   }
 }
@@ -233,32 +233,35 @@ const hips = sprite(()=>{
   }
 })
 
+const dusk = 0x565064
 const knees = sides.map(s=>sprite(()=>{
-  fill(0,64,5.7,5.4,slate)
-  p.poly([[-5,63.5],[-4.5,61.5],[-2,60],[1,60],[3,61.5],[0,61],[-3,62]],shine)
-  p.poly([[-2.5,67.5],[.5,67.5],[4.5,65.5],[3.5,67.5],[1,69]],black)
-  stroke(-s*5.5,64,-s*3.5,65,black)
-  stroke(-s*5,65.5,-s*4,66,black)
+  // Bent towards us: a lit top, a front that runs on into the shin, and the cloth pulled into folds behind it.
+  fill(0,63.7,5.4,5,slate)
+  fill(-.5,62.2,4.4,3.2,dusk)
+  p.poly([[-4,62],[-2.5,60.2],[0,59.5],[2,59.9],[0,60.4],[-2,61.2]],shine)
+  stroke(4.8,65,2.3,66.8,black)
+  stroke(4.6,66.8,2.8,68,black)
+  stroke(-4.6,66,-2.8,67.2,black)
   if (s>0) {
-    p.poly([[-2.5,62.5],[0,62],[2.5,62.5],[2.5,66],[0,66.5],[-2.5,66]],navy)
-    for (let i=-1;i<=1;i++) {
-      p.rect(i*2-.5,62+Math.abs(i)*.5,1,.5,blue)
-      p.rect(i*2-.5,66-Math.abs(i)*.5,1,.5,denim)
-    }
+    // A small patch sewn on a little askew.
+    p.poly([[-2,62.3],[1.6,61.7],[2.4,65],[-1.3,65.6]],0x3f5a70)
+    stroke(-1.8,62.3,1.6,61.7,0x557a8c)
+    for (const [x,y] of [[-2.5,63.2],[-2.1,64.7],[2.4,62.3],[2.8,63.8],[-.6,61.6],[1,66]]) p.rect(x,y,.5,.5,sand)
   }
 }))
 
 const filled = 1<<24
 // Shift each row of the trouser leg about the knee, keeping the hem over the shoe.
 function shin(kx, ky, dx, y) {
-  const height = S*(y-ky), center = S*(p.ox-X0+kx+ky*W)
+  const height = S*(y-ky), center = S*(p.ox-X0+kx+(ky+aloft)*W)
   for (let i=0;i<=height+S;i++) {
     const t = i/height, c = center+i*W+Math.round(S*dx*t)
-    const r = Math.round(S*(5.3-1.9*t))+(i>=height-1 ? 1 : 0)
+    const r = Math.round(S*(4.6-1.1*t+.7*Math.exp(-t*t*30)+.45*Math.sin(Math.PI*Math.min(1,Math.max(0,t)))))+(i>=height-1 ? 1 : 0)
     p.base[c-r-1] = p.base[c+r+1] = ink|filled
     p.base.fill(slate|filled,c-r,c+r-2)
     p.base.fill(black|filled,c+r-2,c+r+1)
-    if (i>8 && i<height-2) p.base.fill(shine|filled,c-r+1,c-r+3)
+    p.base.fill(dusk|filled,c-r+1,c-r+(i<height-3 ? 4 : 2))
+    if (i>10 && i<height*.62) p.base[c-r+1] = shine|filled
   }
 }
 
@@ -304,24 +307,32 @@ function shoe(s, x, y, angle) {
 
 const seatTop = 61*S*W, seat = new Uint32Array(15*S*W)
 const tailX = new Float32Array(97), tailY = new Float32Array(97)
+// The swing runs down the tail: every link follows the one before it a little later, so the end lashes after the root.
+const LINKS = 9, links = new Float64Array(LINKS)
+let tailAt = 0
 function tail(swing, gloom, joy, time) {
-  swing *= 1-.85*gloom
-  const tipY = 69-Math.abs(swing)+15*gloom-joy*(3+2*Math.sin(time*5))
+  const dt = Math.min(.1,Math.max(0,time-tailAt)), curl = 1-.75*gloom+.25*joy
+  tailAt = time
+  links[0] = swing*(1-.7*gloom) + joy*.35*Math.sin(time*5)
+  for (let rest=dt;rest>0;rest-=.02) for (let i=LINKS-1;i>0;i--) links[i] += (links[i-1]-links[i])*Math.min(rest,.02)*22
   // Save the stool edge where the tail slips behind it.
   seat.set(p.base.subarray(seatTop,seatTop+seat.length))
-  // Sample the bend once, then paint the outline, fur and highlight.
+  // Out from behind him and down, then round and up again to the tip.
+  let x = 13, y = 63
   for (let i=0;i<=96;i++) {
-    // One bent line: out from under the seat, down, and up again at the tip.
-    const t=i/96, u=1-t, a=u**3, b=3*u*u*t, c=3*u*t*t, d=t**3
-    tailX[i]=14*a+27*b+22*c+(31+swing*2)*d+swing*3*t
-    tailY[i]=64*a+62*b+85*c+tipY*d
+    const t = i/96, k = t*(LINKS-1), n = Math.min(LINKS-2,Math.floor(k)), sway = links[n]+(links[n+1]-links[n])*(k-n)
+    const bend = t*t*(3-2*t), angle = 1.02-2.75*curl*bend-.62*sway*t
+    tailX[i] = x
+    tailY[i] = y
+    x += Math.cos(angle)*.29
+    y += Math.sin(angle)*.29
   }
   for (let layer=0;layer<3;layer++) {
     for (let i=0;i<=96;i++) {
-      const r=2.6-1.3*(i/96)**2, tip=i>=80
+      const t = i/96, r = 2.6-.5*t-.7*t**6, tip = i>=74
       if (layer===0) fill(tailX[i],tailY[i],r+.5,r+.5,ink)
       else if (layer===1) fill(tailX[i],tailY[i],r,r,tip ? sand : black)
-      else fill(tailX[i],tailY[i]-.5,r*.45,r*.45,tip ? cream : slate)
+      else fill(tailX[i]-.4,tailY[i]-.5,r*.55,r*.55,i>=76 ? cream : slate)
     }
   }
   for (let i=0;i<seat.length;i++) if (seat[i]) p.base[seatTop+i] = seat[i]
@@ -489,6 +500,7 @@ function instrument(x, y, angle) {
 
 export function cat(pose, time) {
   yaw = pose.yaw
+  aloft = p.oy
   const { gloom = 0, joy = 0 } = pose
   const lean = half(pose.lean+yaw), lift = half(pose.breath*.5), shift = half(pose.lean/3+yaw*1.5)
   p.at(CENTER,0,()=>{

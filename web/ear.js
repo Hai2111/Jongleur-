@@ -3,13 +3,16 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k)
 const DT = 1 / 30, SPAN = 240
 
 export class Ear {
-  constructor() { Object.assign(this, { t: 0, n: 0, usual: null, near: 0, bright: -20, still: 0, was: 0, sings: false, even: null, ripple: 1.2, open: 0, tuned: 0, drawn: 0, tail: 0, strokes: 0, stroke: -9, force: 0, hits: [], period: 0, beatAt: 0, full: 0.4 }) }
+  constructor() { Object.assign(this, { t: 0, n: 0, usual: null, near: 0, bright: -20, still: 0, was: 0, sings: false, even: null, ripple: 1.2, open: 0, tuned: 0, drawn: 0, tail: 0, strokes: 0, stroke: -9, force: 0, hits: [], period: 0, lost: 0, beatAt: 0, full: 0.4 }) }
+  /** After a rest another song may begin, as loud and as fast as it likes. */
+  forget() { this.usual = this.even = null; this.n = 0; this.hits = []; this.period = 0; this.lost = 0; this.sings = false; this.drawn = 0; this.full = 0.4 }
   /** `m` is loudness, that of the voice's range, the note, how suddenly the low and the middle grew, then sixteen bands from low to high; all but the last two of the five in decibels or half tones. */
   hear(m) {
     const [loud, voice, pitch, kick, pluck] = m, k = Math.max(1 / 750, 1 / ++this.n); this.t += DT
     // A song's quiet first seconds must not pass for its usual loudness.
     if (!this.usual || loud > this.usual.loud + 9) { this.usual = { loud, voice, kick, pluck }; this.near = voice; this.n = 30 }
     const u = this.usual; if (loud > u.loud - 14) { u.loud = lerp(u.loud, loud, k); u.voice = lerp(u.voice, voice, k); u.kick = lerp(u.kick, kick, k); u.pluck = lerp(u.pluck, pluck, k) }
+    else if (loud > -60) u.loud = lerp(u.loud, loud, 1 / 600) // a song that stays quiet after a loud one gets a measure of its own
     if (pluck > u.pluck * 1.25 + 0.015 && this.t - this.stroke > 0.12) { this.strokes++; this.stroke = this.t; this.force = clamp(pluck / (u.pluck * 3)) }
     // A voice lifts the middle of the sound above the song's usual, fills the range over the bass, and never keeps a pitch as still as a string does. Whether it is a voice at all is told by the model, once a second.
     this.near = lerp(this.near, voice, 0.045); this.bright = lerp(this.bright, mean(m.slice(12, 17)) - mean(m.slice(8, 11)), 0.03); this.still = lerp(this.still, Math.abs(pitch - this.was) < 0.12 ? 1 : 0, 0.03); this.was = pitch
@@ -28,7 +31,8 @@ export class Ear {
   pace() {
     const h = this.hits, m = mean(h); let best = 0, at = 0
     for (let lag = 11; lag < 31; lag++) { let s = 0; for (let i = lag; i < SPAN; i++) s += (h[i] - m) * (h[i - lag] - m); s /= SPAN - lag; if (s > best) { best = s; at = lag } }
-    if (!at) return
+    // Where no beat has been found for some seconds, the old one is over.
+    if (!at) { if (++this.lost > 10) this.period = 0; return } this.lost = 0
     // Two neighbours tell where between the steps the top lies.
     const of = lag => { let s = 0; for (let i = lag; i < SPAN; i++) s += (h[i] - m) * (h[i - lag] - m); return s / (SPAN - lag) }, a = of(at - 1), c = of(at + 1), lag = at + clamp((a - c) / (2 * (a - 2 * best + c) || 1), -0.5, 0.5)
     this.period = this.period && Math.abs(lag * DT / this.period - 1) < 0.12 ? lerp(this.period, lag * DT, 0.3) : lag * DT

@@ -2,7 +2,7 @@ import { p, W, H, sheet, half, CENTER } from './sheet.js'
 import { cat } from './body.js'
 import { stool, floor, compose } from './stage.js'
 import { speaker } from './speaker.js'
-import { LONG, greet, sign } from './hello.js'
+import { LONG, absent, greet, haunt, keep, sign } from './hello.js'
 import { Ear } from './ear.js'
 
 const ear = new Ear()
@@ -11,7 +11,7 @@ const frame = ctx.createImageData(W, H), rgba = new Uint32Array(frame.data.buffe
 const { sin, cos, abs, round, min, max, PI } = Math
 const pose = { fret: 0, legs: [] }
 let plays = 0, down = true, off = 0, change = 0, time = 0, quiet = 0, stale = 3, stroke = 1, volume = 0, strength = 0, beat = 0
-let sungFor = 9, playedFor = 9, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, lastMask = '', lastWidth = 0
+let sungFor = 99, playedFor = 99, greeted = false, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, lastMask = '', lastWidth = 0
 
 // By loudness and pitch alone a guitar passes for a singer, so the mouth waits for the net: of clips with a voice it found 83 in 100, of those without 7.
 // A guitar is heard better still: 96 in 100, and in none of those without. Nothing else wakes the cat.
@@ -456,7 +456,7 @@ function seen() {
 
 function gone_() {
   if (left || up < 300 || heart > 0 || glow > 0) return false
-  if (strings() || sungFor < HOLD || gHeard > 0 || vHeard > 0) return false
+  if (strings() || gHeard > 0) return false // a voice alone neither feeds nor keeps him
   left = true
   return true
 }
@@ -484,7 +484,7 @@ function amp(dt) {
 }
 
 function strings() { return playedFor < HOLD }
-const greeting = () => time < LONG && resting(), slow = () => resting() && !greeting() && box <= .05
+const greeting = () => !greeted && time < LONG, slow = () => resting() && !greeting() && box <= .05
 // Only a guitar keeps him up. Where it is silent for a line or two he sings on.
 const GRACE = 10
 function resting() { return !strength || quiet >= 2 || playedFor >= GRACE }
@@ -495,6 +495,8 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   sungFor += dt
   playedFor += dt
   drowsy = resting() ? drowsy + dt : 0
+  if (!resting()) greeted = true // once cut short, the greeting does not come back halfway through
+  if (quiet > 3 && ear.usual) ear.forget()
   if (drowsy > FORGOTTEN) gone = true
   stroke += dt
   const idle = resting(), voiced = stale < .16 && sungFor < HOLD && ear.sings && soloing < .5 // a crying lead guitar passes for a singer
@@ -533,13 +535,19 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   fret += ((idle || !strings() ? 0 : [0, 5, 2, -2][bar % 4]) - fret) * min(1, dt*14)
   Object.assign(pose, {
     idle, voiced: !!voiced, mouth: voiced ? ear.open : 0,
-    hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, 
+    plead: 0, hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, 
     strum: half(hand), buzz, downstroke: down, change,
     fret: half(fret),
     fade, lamp, box, thump, plays, reach, solo: soloing, gloom, joy, seen: seen(), strumX: half(-1.5*off), light: fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))
   })
   live(dt, { idle, asleep, held, voiced: !!voiced })
   if (greeting()) greet(time, pose)
+  else if (pose.ghost > 0) {
+    // A guitar that starts in the middle of the greeting calls him to life within a moment, not at a stroke.
+    pose.ghost = max(0, pose.ghost - dt*1.4)
+    pose.shows += (1 - pose.shows)*min(1, dt*5)
+    pose.float *= max(0, 1 - dt*5)
+  }
   pose.eyesClosed = pose.lids < .12
   draw()
   return pose
@@ -562,18 +570,20 @@ function haizz(t) {
 }
 
 function draw() {
+  const ghostly = pose.ghost > 0
   p.base.fill(0)
   if (pose.fade) floor(pose)
   sheet(()=>{
     speaker(pose, time)
     stool(pose, time)
-    cat(pose, time)
+    if (ghostly) keep()
+    if (ghostly) p.at(0, -half(pose.float), () => cat(pose, time)); else cat(pose, time)
   })
   // Sample only the figure, before adding scenery or the sleeping z: 56 by 50 cells for the window, so that it knows where to take the mouse.
   if (host && (canvas.clientWidth !== lastWidth || time >= nextMask)) {
     let mask = ''
-    for (let y=2;y<H;y+=4) for (let x=2;x<W;x+=4)
-      mask += p.base[y*W+x] ? '1' : '0'
+    const look = () => { for (let y=2;y<H;y+=4) for (let x=2;x<W;x+=4) mask += p.base[y*W+x] ? '1' : '0' }
+    if (ghostly && pose.shows < .2) absent(look); else look() // nobody can touch what does not show yet
     if (mask !== lastMask || canvas.clientWidth !== lastWidth) host.postMessage('mask:'+mask)
     lastMask = mask
     lastWidth = canvas.clientWidth
@@ -588,6 +598,7 @@ function draw() {
       p.rect(x+2,y-5,1.5,1,0xffd27a)
     }
     if (greeting()) sign(time)
+    if (ghostly) absent(() => sign(time))
     if (pose.sigh > 0 && pose.sigh < 1.35) haizz(pose.sigh)
     if (pose.asleep && z<2) {
       const y = 17-half(z*5)
@@ -597,6 +608,7 @@ function draw() {
     }
   })
   compose(rgba, pose, time)
+  if (ghostly) haunt(rgba, pose, time, to => compose(to, pose, time))
   ctx.putImageData(frame,0,0)
 }
 

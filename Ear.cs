@@ -38,13 +38,16 @@ class Ear
             Check(client.Initialize(0, 0x20000 | 0x40000 | unchecked((int)0x80000000), 2000000, 0, ref format, IntPtr.Zero));
             Check(client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle()));
             var id = typeof(ICapture).GUID; Check(client.GetService(ref id, out object service)); var capture = (ICapture)service; Check(client.Start());
-            var mid = new float[Long]; var side = new float[Long]; var raw = new float[0]; int at = 0, fresh = 0;
-            while (true)
+            var mid = new float[Long]; var side = new float[Long]; var raw = new float[0]; int at = 0, fresh = 0, still = 0;
+            while (Volatile.Read(ref pid) == p)
             {
-                // No packets come while nothing plays.
-                if (!ready.WaitOne(300)) continue;
-                while (capture.GetNextPacketSize(out int size) == 0 && size > 0)
+                // No packets come while nothing plays. What was heard before a rest says nothing of what comes after it.
+                if (!ready.WaitOne(300)) { if (++still == 4) Judge?.Forget(); continue; }
+                still = 0;
+                while (true)
                 {
+                    // An error here means that the speakers changed: it is all begun anew.
+                    Check(capture.GetNextPacketSize(out int size)); if (size == 0) break;
                     Check(capture.GetBuffer(out IntPtr data, out int frames, out int flags, IntPtr.Zero, IntPtr.Zero));
                     if (raw.Length < frames * 2) raw = new float[frames * 2];
                     if ((flags & 2) != 0) Array.Clear(raw, 0, frames * 2); else Marshal.Copy(data, raw, 0, frames * 2);

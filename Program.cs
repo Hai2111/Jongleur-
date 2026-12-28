@@ -107,7 +107,7 @@ class Buddy : Form
     void Look()
     {
         var front = GetForegroundWindow(); var at = Point.Empty; var screen = Screen.FromControl(this).Bounds;
-        bool full = front != IntPtr.Zero && front != Handle && front != GetShellWindow() && GetClientRect(front, out Rectangle inside) && ClientToScreen(front, ref at) && new Rectangle(at, inside.Size).Contains(screen); if (Visible == full) Visible = !full;
+        bool full = front != IntPtr.Zero && front != Handle && front != GetShellWindow() && GetClientRect(front, out Rectangle inside) && ClientToScreen(front, ref at) && new Rectangle(at, inside.Size).Contains(screen); if (Visible == full) { Visible = !full; ear.Listen(full ? 0 : Process.GetCurrentProcess().Id); } // nothing is listened to that nobody sees
         int style = GetWindowLong(Handle, ExStyle), next = Hits(PointToClient(Cursor.Position)) ? style & ~Transparent : style | Transparent; if (style != next) SetWindowLong(Handle, ExStyle, next);
     }
     new void Menu()

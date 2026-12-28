@@ -19,19 +19,24 @@ class Judge
     /// One sample, 48000 times a second.
     public void Take(float v) { ring.Take(v); if (ring.Count - done >= Rate) { Interlocked.Add(ref done, Rate); more.Set(); } }
 
-    void Run(string model)
+    volatile bool anew;
+    /// Another song, or none: the last three seconds do not count any more.
+    public void Forget() { ring.Clear(); anew = true; }
+
+    void Run(string model) { while (true) { Hear(model); Thread.Sleep(5000); } }
+    void Hear(string model)
     {
         try
         {
             using (var session = Start(model))
                 for (var seen = new Seen(); ;)
                 {
-                    more.WaitOne(); long end = Interlocked.Read(ref done); var sound = ring.Copy(3, end); double p = 0; foreach (var v in sound) p += v * v; if (p / sound.Length < 1e-9) continue;
+                    more.WaitOne(); if (anew) { anew = false; seen = new Seen(); } long end = Interlocked.Read(ref done); var sound = ring.Copy(3, end); double p = 0; foreach (var v in sound) p += v * v; if (p / sound.Length < 1e-9) continue;
                     var picture = Picture(sound, end, seen, out int moments); var bound = new LearningModelBinding(session); bound.Bind("picture", TensorFloat.CreateFromArray(new long[] { 1, 1, Bands, moments }, picture));
                     var said = ((TensorFloat)session.Evaluate(bound, "").Outputs["names"]).GetAsVectorView(); told(Voices.Max(i => (double)said[i]), Guitars.Max(i => (double)said[i]));
                 }
         }
-        // Without the model the cat never wakes.
+        // Without the model the cat never wakes, so it is tried again.
         catch (Exception x) when (x is COMException || x is IOException || x is UnauthorizedAccessException || x is ArgumentException) { Debug.WriteLine(x); }
     }
 
@@ -63,6 +68,7 @@ class Judge
             // After the first of three comes the one that falls on it, after the second the one half a step later.
             var h = Way[third - 1]; float sum = 0; for (int i = 0, from = tap; i < h.Length; i++) sum += last[from + i] * h[i]; lock (ring) { ring[at] = sum; at = (at + 1) % ring.Length; Count++; }
         }
+        public void Clear() { lock (ring) Array.Clear(ring, 0, ring.Length); }
         /// Up to `seconds` that end at `end`, counted from the beginning; fewer while there have not been so many.
         public float[] Copy(int seconds, long end) { lock (ring) { var o = new float[Rate * (int)Math.Max(1, Math.Min(seconds, end / Rate))]; for (int i = 0; i < o.Length; i++) { long q = end - o.Length + i; o[i] = q < 0 ? 0 : ring[q % ring.Length]; } return o; } }
     }

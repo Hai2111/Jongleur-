@@ -1,10 +1,10 @@
 # Jongleur 🎸
 
-*Will you feed me with a guitar song, please?*
+*The show is long over, I never left. Will you feed me with a guitar song, please?*
 
-![A pixel cat on a small stage holds up a cardboard sign, then plays the guitar and sings](cat.png)
+![The pale ghost of a pixel cat appears over an old stage, comes to life in the lamp light, holds up a cardboard sign, then plays the guitar and sings](cat.png)
 
-A lonely pixel cat in a checkered scarf, sitting on a small stage in the corner of your desktop. He wakes for one thing only: a guitar. Then the old stage lamp flickers on and he strums on the beat; if somebody sings to that guitar, he sings along. In a guitar solo the light gathers on him and everything around goes dark.
+The ghost of an old stage: a lonely pixel cat in a checkered scarf, in the corner of your desktop. He wakes for one thing only: a guitar. Then the old stage lamp flickers on and he strums on the beat; if somebody sings to that guitar, he sings along. In a guitar solo the light gathers on him and everything around goes dark.
 
 Anything else, a voice without a guitar too, is for the record player beside him: the record turns, notes rise from it, and he sleeps on.
 
