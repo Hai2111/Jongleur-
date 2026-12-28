@@ -456,9 +456,14 @@ for (let j = 0; j < night.length; j++) {
   for (let b = 0; b <= 10; b++) poolColors[j * 11 + b] = mix(night[j], 0xf4f8ff, b / 10) | FILLED
 }
 
+// The floor and the tables of the light are only worked out anew when the light has changed: it does so some six times a second.
+let floorLight = -1, floorSolo = -1
 export function floor(pose) {
   const light = pose.fade > 0 ? lampLight(pose) : 0
   const solo = pose.solo || 0
+  if (light === floorLight && solo === floorSolo) return
+  floorLight = light
+  floorSolo = solo
   const out = boards.base
   const { count, idx, mat, pool, occ, y, dit } = STAGE
 
@@ -583,26 +588,13 @@ const SHADOW_BGR = 0x001e1822
 const SHADOW_R = 34, SHADOW_G = 24, SHADOW_B = 30
 const MOTE_COUNT = 8
 
-// Bleach the finished frame so the beam and shadows fade along with the figure.
-function bleach(rgba, seen) {
-  const loss = round(256 * min(1, (1-seen)*2))
-  const keep = 256-loss
-  for (let i=0; i<N; i++) {
-    const pixel = rgba[i]
-    if (!pixel) continue
-    const r = pixel & 255, g = pixel >> 8 & 255, b = pixel >> 16 & 255
-    const grey = ((r + 2*g + b)*7 >> 5) + 12
-    const base = grey*loss + 128
-    rgba[i] = (round((pixel >>> 24)*seen) << 24)
-      | ((b*keep + base + 20*loss) >> 8 << 16)
-      | ((g*keep + base + 10*loss) >> 8 << 8)
-      | ((r*keep + base) >> 8)
-  }
-}
-
 const BANDS_LIT = 25
 const red = new Uint8Array(BANDS_LIT * 256), green = new Uint8Array(BANDS_LIT * 256), blue = new Uint8Array(BANDS_LIT * 256)
+let tableKey = ''
 function prepareLight(fade, lit, solo, asleep) {
+  const key = `${fade} ${lit} ${solo} ${asleep}`
+  if (key === tableKey) return
+  tableKey = key
   // The lamp already includes the stage fade, except during the greeting.
   const beam = min(1, lit) * (1 - solo)
   const night = max(0, fade - lit) * (1 - solo)
@@ -630,12 +622,7 @@ function prepareLight(fade, lit, solo, asleep) {
 
 /** The finished picture: the cat over the stage over the light, for `rgba` of W by H. */
 export function compose(rgba, pose, time) {
-  const seen = pose.seen ?? 1
-  if (seen <= 0) {
-    rgba.fill(0)
-    return
-  }
-  const fade = pose.fade
+  const fade = pose.fade, ground = pose.ground ?? fade
   const solo = fade > 0 ? pose.solo || 0 : 0
   const lit = fade > 0 ? lampLight(pose) : 0
   const base = p.base
@@ -646,7 +633,7 @@ export function compose(rgba, pose, time) {
 
   prepareLight(fade, lit, solo, pose.asleep)
   const ledY = 163 - (pose.thump > .55 ? 1 : 0)
-  const opaqueStage = fade >= 0.999
+  const opaqueStage = ground >= 0.999
   const showCone = lit > 0.004
   const bandLight = lit + (1 - lit) * solo
 
@@ -681,21 +668,21 @@ export function compose(rgba, pose, time) {
         continue
       }
 
-      const st = fade > 0 ? brd[i] : 0
+      const st = ground > 0 ? brd[i] : 0
       if (st) {
         if (opaqueStage) {
           rgba[i] = 0xff000000 | ((st & 255) << 16) | (st & 65280) | ((st >> 16) & 255)
         } else {
           const sh = shadowMap[i]
           if (!sh) {
-            rgba[i] = (round(255 * fade) << 24) | ((st & 255) << 16) | (st & 65280) | ((st >> 16) & 255)
+            rgba[i] = (round(255 * ground) << 24) | ((st & 255) << 16) | (st & 65280) | ((st >> 16) & 255)
           } else {
-            const aC = (sh / 255) * (1 - fade)
-            const outA = fade + aC
+            const aC = (sh / 255) * (1 - ground)
+            const outA = ground + aC
             const inv = 1 / outA
-            const r = round((((st >> 16) & 255) * fade + SHADOW_R * aC) * inv)
-            const g = round((((st >> 8) & 255) * fade + SHADOW_G * aC) * inv)
-            const b = round(((st & 255) * fade + SHADOW_B * aC) * inv)
+            const r = round((((st >> 16) & 255) * ground + SHADOW_R * aC) * inv)
+            const g = round((((st >> 8) & 255) * ground + SHADOW_G * aC) * inv)
+            const b = round(((st & 255) * ground + SHADOW_B * aC) * inv)
             rgba[i] = (round(outA * 255) << 24) | (b << 16) | (g << 8) | r
           }
         }
@@ -739,5 +726,4 @@ export function compose(rgba, pose, time) {
     const curA = rgba[i] >>> 24
     rgba[i] = (min(140 + 90 * solo, curA + add) << 24) | (solo ? mix(0xc0ecff, 0xffffff, solo) : 0xc0ecff)
   }
-  if (seen < 1) bleach(rgba, seen)
 }

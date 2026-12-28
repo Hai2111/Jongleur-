@@ -8,7 +8,7 @@ The ghost of an old stage: a lonely pixel cat in a checkered scarf, in the corne
 
 Anything else, a voice without a guitar too, is for the record player beside him: the record turns, notes rise from it, and he sleeps on.
 
-He lives on guitar songs. The more he hears, the happier he gets. Without them he pulls up his scarf, sighs (*haizz*), grows gloomy and fades. After about five minutes he is gone and the program closes; start it again to bring him back.
+He lives on guitar songs. The more he hears, the happier he gets. Without them he pulls up his scarf, sighs (*haizz*), grows gloomy and fades. After about five minutes he is gone, and only his stool, a flickering lamp and the record player are left. Play a guitar song and he comes back.
 
 It takes him a second or two to open his eyes.
 

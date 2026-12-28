@@ -11,7 +11,7 @@ const frame = ctx.createImageData(W, H), rgba = new Uint32Array(frame.data.buffe
 const { sin, cos, abs, round, min, max, PI } = Math
 const pose = { fret: 0, legs: [] }
 let plays = 0, down = true, off = 0, change = 0, time = 0, quiet = 0, stale = 3, stroke = 1, volume = 0, strength = 0, beat = 0
-let sungFor = 99, playedFor = 99, greeted = false, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, lastMask = '', lastWidth = 0
+let sungFor = 99, playedFor = 99, greeted = false, drowsy = 0, gone = false, nap = 0, lamp = 1, plan = [], mood = 50, bored = false, soul = 0, hand = 0, aim = 5, buzz = 0, fret = 0, note = 9, fade = 0, ground = 0, lastMask = '', lastWidth = 0
 
 // By loudness and pitch alone a guitar passes for a singer, so the mouth waits for the net: of clips with a voice it found 83 in 100, of those without 7.
 // A guitar is heard better still: 96 in 100, and in none of those without. Nothing else wakes the cat.
@@ -194,9 +194,9 @@ const TROUBLE = [
   () => [[.05,between(.4,1.4)],[.5,.4]],
   () => [[.35,.35],[.85,.35],[.2,.4],[.7,.35]],
 ]
-function wire(dt, lit) {
+function wire(dt, lit, empty) {
   if (!lit) plan = [] // out while he sleeps; it has to strike again
-  else if (!plan.length) plan = fade < .1 ? STRIKE() : [[1,between(3,11)],...TROUBLE[Math.floor(Math.random()*3)]()]
+  else if (!plan.length) plan = fade < .1 ? STRIKE() : [[1,empty ? between(1,4) : between(3,11)],...TROUBLE[Math.floor(Math.random()*3)]()]
   const to = plan.length ? plan[0][0] : 0
   if (plan.length && (plan[0][1] -= dt) <= 0) plan.shift()
   lamp += (to - lamp) * min(1, dt*11)
@@ -414,20 +414,19 @@ function solo(dt, idle, voiced) {
   soloing = soloPos * soloPos * (3 - 2 * soloPos)
 }
 
-// He lives on guitar songs. Unfed he grows gloomy, fades, and in the end the program closes.
+// He lives on guitar songs. Unfed he grows gloomy and fades away; his stool, the lamp and the record player stay and wait for him.
 // So many seconds a full heart lasts without a guitar: from where it begins, five minutes.
 const LASTS = 500
 let heart = .6                       // 0 gone .. 1 as happy as can be
 let gloom = 0, joy = 0
 let gLogit = PLAYED, gHeard = 0, vHeard = 0
-let warm = 0, glow = 0, up = 0, left = false
+let warm = 0, glow = 0
 
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x
 const ease = (v, to, tau, dt) => v + (to - v) * (1 - Math.exp(-dt / tau))
 
 function feedHeart(dt, idle) {
   dt = min(max(dt, 0), .25)
-  up += dt
   gHeard = max(0, gHeard - dt)
   vHeard = max(0, vHeard - dt)
 
@@ -445,7 +444,8 @@ function feedHeart(dt, idle) {
     heart = max(0, heart - dt / LASTS)
   }
 
-  glow = ease(glow, feeding ? .72 : 0, feeding ? 18 : 10, dt)
+  // Called back to an empty stool he is there within some seconds.
+  glow = ease(glow, feeding ? .72 : 0, feeding ? (heart < .1 ? 3 : 18) : 10, dt)
   if (!feeding && glow < .001) glow = 0
   gloom = ease(gloom, clamp01((.55 - heart) / .35), 20, dt)
   joy = ease(joy, clamp01((heart - .6) / .3), 20, dt)
@@ -456,12 +456,8 @@ function seen() {
   return max(t * t * (3 - 2 * t), glow)
 }
 
-function gone_() {
-  if (left || up < 300 || heart > 0 || glow > 0) return false
-  if (strings() || gHeard > 0) return false // a voice alone neither feeds nor keeps him
-  left = true
-  return true
-}
+/** He has faded away: the stool, the lamp and the record player are left alone until a guitar is heard. */
+const vacant = () => seen() < .1
 
 // The speaker beside him plays all that is neither guitar nor singing.
 let box = 0, thump = 0
@@ -490,7 +486,9 @@ const greeting = () => !greeted && time < LONG, slow = () => resting() && !greet
 // Only a guitar keeps him up. Where it is silent for a line or two he sings on.
 const GRACE = 10
 function resting() { return !strength || quiet >= 2 || playedFor >= GRACE }
-function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
+// What is drawn is seen a moment after it was heard, so he is that much ahead.
+const LATE = .055
+function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE && !vacant() ? .2 : .1) {
   time += dt
   quiet += dt
   stale += dt
@@ -503,8 +501,11 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   stroke += dt
   const idle = resting(), voiced = stale < .16 && sungFor < HOLD && ear.sings && soloing < .5 // a crying lead guitar passes for a singer
   const asleep = drowsy >= DOZE
-  fade = !idle && quiet < .2 ? min(1,fade+dt) : max(0,fade-dt/2)
-  wire(dt, !idle && quiet < .2)
+  const plays1 = !idle && quiet < .2, empty = vacant()
+  // The lamp burns for him, and flickers over the stool when he is gone; the stage is there only when he plays.
+  fade = plays1 || empty ? min(1,fade+dt) : max(0,fade-dt/2)
+  ground = plays1 ? min(1,ground+dt) : max(0,ground-dt/2)
+  wire(dt, plays1 || empty, empty)
   volume += ((quiet < .2 ? strength : 0) - volume) * min(1, dt * 4)
   // How much he gives himself to it: more the fuller the song. But now and then, nobody knows why, he has had enough of it for a while.
   mood -= idle || soloing > 0 ? 0 : dt
@@ -519,14 +520,13 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
   soul += ((idle ? 0 : bored ? .08 : min(1, (.45 + .55*ear.full) * (1 + .35*joy - .45*gloom))) - soul) * min(1, dt*1.5)
   const was = Math.floor(beat*2)
   if (!idle && quiet < .2) {
-    const off = ear.period ? (ear.t - ear.beatAt)/ear.period - beat : 0
+    const off = ear.period ? (ear.t + LATE - ear.beatAt)/ear.period - beat : 0
     beat = max(beat, beat + dt/(ear.period || .6) + max(-.5*dt, min(.5*dt, (off - round(off))*dt*3)))
   }
   strum(dt,idle,was)
   solo(dt, idle, voiced)
   feedHeart(dt, idle)
   amp(dt)
-  if (gone_()) host?.postMessage('bye')
   const held = voiced && ear.drawn > .85
   note += dt
   // One chord to a bar, held still; a little before the next the fingers let go and slide there.
@@ -540,10 +540,16 @@ function step(dt = !slow() ? 1 / 30 : drowsy >= DOZE ? .2 : .1) {
     plead: 0, hit: stroke === 0, asleep, gone, bored, soul, down: !idle && !voiced, 
     strum: half(hand), buzz, downstroke: down, change,
     fret: half(fret),
-    fade, lamp, box, thump, plays, reach, solo: soloing, gloom, joy, seen: seen(), strumX: half(-1.5*off), light: fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))
+    fade, ground, lamp, box, thump, plays, reach, solo: soloing, gloom, joy, seen: seen(), strumX: half(-1.5*off), light: round(200 * fade * lamp * (.92 + volume * .08 + .015 * sin(time * 2))) / 200
   })
   live(dt, { idle, asleep, held, voiced: !!voiced })
-  if (greeting()) greet(time, pose)
+  if (greeting()) { greet(time, pose); pose.ground = pose.fade }
+  else if (pose.seen < 1) {
+    // He leaves as he came, as a ghost: paler and thinner, and a little off his stool.
+    pose.ghost = min(1, (1-pose.seen)*1.5)
+    pose.shows = pose.seen
+    pose.float = 5*(1-pose.seen)**2
+  }
   else if (pose.ghost > 0) {
     // A guitar that starts in the middle of the greeting calls him to life within a moment, not at a stroke.
     pose.ghost = max(0, pose.ghost - dt*1.4)
@@ -572,27 +578,28 @@ function haizz(t) {
 }
 
 function draw() {
-  const ghostly = pose.ghost > 0
+  const away = pose.seen < .02, ghostly = pose.ghost > 0 && !away
   p.base.fill(0)
-  if (pose.fade) floor(pose)
+  if (pose.ground) floor(pose)
   sheet(()=>{
     speaker(pose, time)
     stool(pose, time)
-    if (ghostly || pose.seen < .1) keep()
+    if (ghostly) keep()
+    if (away) return
     if (ghostly) p.at(0, -half(pose.float), () => cat(pose, time)); else cat(pose, time)
   })
   // Sample only the figure, before adding scenery or the sleeping z: 56 by 50 cells for the window, so that it knows where to take the mouse.
   if (host && (canvas.clientWidth !== lastWidth || time >= nextMask)) {
     let mask = ''
     const look = () => { for (let y=2;y<H;y+=4) for (let x=2;x<W;x+=4) mask += p.base[y*W+x] ? '1' : '0' }
-    if ((ghostly && pose.shows < .2) || pose.seen < .1) absent(look); else look() // nobody can touch what does not show yet
+    if (ghostly && pose.shows < .2) absent(look); else look() // nobody can touch what does not show yet
     if (mask !== lastMask || canvas.clientWidth !== lastWidth) host.postMessage('mask:'+mask)
     lastMask = mask
     lastWidth = canvas.clientWidth
     nextMask = time + .1
   }
   const z = (drowsy-DOZE)%7
-  sheet(()=>{
+  if (!away) sheet(()=>{
     if (note < 1.6 && !pose.idle) {
       const x = CENTER+28+half(sin(note*4)*2), y = 37-half(note*14)
       p.ell(x+.5,y+.5,1.4,1,0xffd27a,false)
@@ -620,12 +627,12 @@ host?.addEventListener('message', e=>feed(e.data))
 let last = 0, nextMask = 0
 // At rest it sleeps between two pictures: asking for every one the screen could show costs more than drawing them.
 function tick(now) {
-  const every = !slow() ? 1000/30 : drowsy >= DOZE ? 200 : 100
+  const every = !slow() ? 1000/30 : drowsy >= DOZE && !vacant() ? 200 : 100
   if (now-last >= every-1) {
     step(Math.min(.25,(now-last)/1000))
     last = now
   }
-  if (slow() && !fade) setTimeout(()=>tick(performance.now()),every)
+  if (slow() && (!fade || vacant())) setTimeout(()=>tick(performance.now()),every)
   else requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)
