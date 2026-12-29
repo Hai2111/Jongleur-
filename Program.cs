@@ -126,6 +126,8 @@ class Buddy : Form
             catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is System.Security.SecurityException) { MessageBox.Show(x.Message, Instance); }
         };
         menu.Items.Add(start); menu.Items.Add("Quit", null, (s, e) => Close()); menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose)); menu.Show(Cursor.Position);
+        // This window is never active, so without this the menu never learns of a click elsewhere, or of Esc.
+        SetForegroundWindow(menu.Handle);
     }
 
     struct Blur { public int Flags; public bool On; public IntPtr Region; public bool Max; }
@@ -142,6 +144,7 @@ class Buddy : Form
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int which, out int value, int size);
     [DllImport("user32.dll")] static extern bool EnableWindow(IntPtr h, bool enabled);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     [STAThread]
